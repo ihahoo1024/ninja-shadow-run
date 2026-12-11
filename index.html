@@ -49,6 +49,7 @@ const JUMP1 = -900, JUMP2 = -640;
 const STAND_H = 46, SLIDE_H = 22;      // 站立 / 滑铲时的碰撞高度
 const SLIDE_TIME = 0.34;               // 一次滑铲最短时长
 const SLIDE_MAX_HOLD = 1.2;            // 一直按住最多滑这么久
+const SNAP_SLIDE = 18;                 // 离地这么近，没落地也能接滑铲
 const MAGNET_R = 76;        // 卷轴吸附半径
 const MAGNET_SPEED = 980;   // 吸附飞行速度
 const STAGE_SECONDS = 15;   // 每跑满 15 秒换一个世界
@@ -283,7 +284,7 @@ let game = null;
 
 function newGame(){
   game = {
-    t: 0, dist: 0, speed: 370 * SC, score: 0, runTime: 0,
+    t: 0, dist: 0, speed: 370 * SC, score: 0, bonus: 0, runTime: 0,
     best: 0, dead: false, started: false, over: 0,
     shake: 0, flash: 0, stage: 0, banner: 0, stageFlash: 0,
     player: { x: 0, y: 0, vy: 0, w: 28, h: STAND_H, onGround: true, jumps: 0, anim: 0,
@@ -339,7 +340,13 @@ function endSlide(){
 function startSlide(){
   if (!game || game.dead) return;
   const p = game.player;
-  if (!p.onGround || p.slide > 0) return;
+  if (p.slide > 0) return;
+  if (!p.onGround){
+    // 已经在下落、且离地很近 -> 直接贴地接滑铲
+    const d = (groundY - p.h) - p.y;
+    if (p.vy < 0 || d > SNAP_SLIDE) return;
+    p.y = groundY - p.h; p.vy = 0; p.onGround = true; p.jumps = 0;
+  }
   if (!game.started){ game.started = true; Sound.startMusic(game.stage); }
   p.h = SLIDE_H; p.y = groundY - SLIDE_H;
   p.slide = SLIDE_TIME; p.slideHeld = 0; p.slideKey = true;
@@ -467,7 +474,7 @@ function update(dt){
   // 难度曲线
   g.speed = Math.min(740 * SC, g.speed + 6.5 * SC * dt);
   g.dist += g.speed * dt;
-  g.score = Math.floor(g.dist / 12);
+  g.score = Math.floor(g.dist / 12) + g.bonus;
 
   // 玩家物理
   const p = g.player;
@@ -548,8 +555,7 @@ function moveWorld(dt){
     const cc = { x: c.x - c.r, y: c.y - c.r, w: c.r * 2, h: c.r * 2 };
     if (dist < c.r + 16 || hit({ x: p.x, y: p.y, w: p.w, h: p.h }, cc)){
       g.coins.splice(i, 1);
-      g.score += 25; g.dist += 300;
-      g.flash = 0.35;
+      g.bonus += 25;                 // 只加分，不推进 dist（否则背景会猛地跳一下）
       Sound.sfxCoin();
       for (let k = 0; k < 12; k++){
         g.parts.push({ x: c.x, y: c.y, vx: rand(-220,220), vy: rand(-220,220),
