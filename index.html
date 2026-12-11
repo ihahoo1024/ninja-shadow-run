@@ -646,13 +646,16 @@ function roundRect(x, y, w, h, r){
   ctx.closePath();
 }
 
+const MSTEP = 90, MN = 12, MPERIOD = MSTEP * MN;   // 山形图案周期，保证视差循环无缝
+
 function drawMountains(off, baseY, amp, color){
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.moveTo(-220, baseY);
-  const step = 90;
+  const step = MSTEP;
   for (let x = -220 + off; x < W + 240; x += step){
-    const i = Math.round((x - off) / step);
+    let i = Math.round((x - off) / step) % MN;
+    if (i < 0) i += MN;
     const h = amp * (0.45 + 0.55 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.6)));
     ctx.lineTo(x, baseY - h);
     ctx.lineTo(x + step / 2, baseY - h * 0.35);
@@ -698,8 +701,8 @@ function drawSky(th){
   }
 
   // 远山（视差）
-  drawMountains(-(game.dist * 0.08) % (W + 200), groundY - H * 0.12, H * 0.34, th.m1);
-  drawMountains(-(game.dist * 0.16) % (W + 160), groundY - H * 0.02, H * 0.24, th.m2);
+  drawMountains(-(game.dist * 0.08) % MPERIOD, groundY - H * 0.12, H * 0.34, th.m1);
+  drawMountains(-(game.dist * 0.16) % MPERIOD, groundY - H * 0.02, H * 0.24, th.m2);
 
   // 速度线
   ctx.strokeStyle = '#cfe0ff';
