@@ -405,6 +405,7 @@ function spawnObstacle(th){
   if (t === 'gate'){
     const gap = 26 * OS + 6;
     game.obs.push({ x: W + 40, y: -14, w, h: groundY - gap + 14, type: 'gate', gap });
+    clearCoinsAround(W + 40, w);
     return;
   }
   // 悬空横梁：可以跳过去，也可以滑过去
@@ -412,6 +413,7 @@ function spawnObstacle(th){
     const bh = 22 * OS + 8;
     const gap = 34 * OS + 10;
     game.obs.push({ x: W + 40, y: groundY - gap - bh, w: w + 26 * OS, h: bh, type: 'beam', gap });
+    clearCoinsAround(W + 40, w + 26 * OS);
     return;
   }
 
@@ -422,12 +424,30 @@ function spawnObstacle(th){
   }
 }
 
+// 需要滑铲的障碍附近不放假卷轴（两者同速移动，相对位置不会变）
+const SLIDE_CLEAR = 100;
+function nearSlideObstacle(x, w){
+  for (const o of game.obs){
+    if (o.type !== 'gate' && o.type !== 'beam') continue;
+    if (x + w + SLIDE_CLEAR > o.x - SLIDE_CLEAR && x - SLIDE_CLEAR < o.x + o.w + SLIDE_CLEAR) return true;
+  }
+  return false;
+}
+function clearCoinsAround(x, w){
+  const L = x - SLIDE_CLEAR, R = x + w + SLIDE_CLEAR;
+  for (let i = game.coins.length - 1; i >= 0; i--){
+    if (game.coins[i].x > L && game.coins[i].x < R) game.coins.splice(i, 1);
+  }
+}
+
 function spawnCoins(){
   const n = Math.random() < 0.35 ? 3 : 1;
   const baseY = groundY - rand(70, 150);
   for (let i = 0; i < n; i++){
+    const cx = W + 50 + i * 42;
+    if (nearSlideObstacle(cx, 22)) continue;   // 门/横梁附近不放
     game.coins.push({
-      x: W + 50 + i * 42,
+      x: cx,
       y: baseY - Math.sin(i / Math.max(1, n - 1) * Math.PI) * 26,
       r: 11, spin: rand(0, 6.28)
     });
