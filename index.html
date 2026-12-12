@@ -191,7 +191,9 @@ const MUSIC = [
   { root: 196.00, bpm: 112, mel: [4,-1,3,-1,2,-1,0,-1,2,-1,3,-1,4,-1,5,-1], bass: [0,-1,-1,-1,5,-1,-1,-1,3,-1,-1,-1,5,-1,-1,-1] },
   { root: 130.81, bpm: 146, mel: [0,0,3,-1,0,2,3,-1,4,3,2,-1,0,-1,3,2], bass: [0,-1,0,-1,7,-1,-1,-1,5,-1,-1,-1,3,-1,7,-1] },
   { root: 174.61, bpm: 124, mel: [3,-1,4,-1,3,2,0,-1,2,-1,3,-1,4,-1,2,-1], bass: [0,-1,-1,-1,5,-1,-1,-1,7,-1,-1,-1,3,-1,-1,-1] },
-  { root: 155.56, bpm: 152, mel: [0,2,4,5,4,2,0,-1,2,4,5,4,2,0,-1,-1], bass: [0,-1,3,-1,5,-1,3,-1,0,-1,3,-1,7,-1,-1,-1] }
+  { root: 155.56, bpm: 152, mel: [0,2,4,5,4,2,0,-1,2,4,5,4,2,0,-1,-1], bass: [0,-1,3,-1,5,-1,3,-1,0,-1,3,-1,7,-1,-1,-1] },
+  { root: 87.31,  bpm: 158, mel: [0,0,-1,0,3,-1,2,-1,0,0,-1,0,2,-1,3,-1], bass: [0,0,-1,0,0,0,-1,0,5,-1,5,-1,3,-1,3,-1] },
+  { root: 92.50,  bpm: 176, mel: [0,3,5,3,0,-1,2,3,5,7,5,3,2,-1,0,-1], bass: [0,-1,0,0,5,-1,5,5,3,-1,3,3,7,-1,7,7] }
 ];
 const VOL = 0.20;
 
@@ -279,6 +281,29 @@ const Sound = {
     this.blip(1046, t, 0.07, 'sine', 0.11); this.blip(1568, t + 0.055, 0.10, 'sine', 0.09); },
   sfxDie(){ if (!this.ac || this.muted) return; const t = this.ac.currentTime;
     this.blip(320, t, 0.34, 'sawtooth', 0.14, 58); },
+  sfxBoom(){
+    const ac = this.ac; if (!ac || this.muted) return;
+    const t = ac.currentTime;
+    this.blip(92, t, 0.55, 'sine', 0.34, 26);
+    this.blip(158, t, 0.34, 'sawtooth', 0.17, 38);
+    if (this.noise){
+      const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
+      s.buffer = this.noise;
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(2600, t);
+      f.frequency.exponentialRampToValueAtTime(160, t + 0.5);
+      g.gain.setValueAtTime(0.5, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.62);
+      s.connect(f); f.connect(g); g.connect(this.master);
+      s.start(t); s.stop(t + 0.66);
+    }
+  },
+  sfxRoar(){
+    const ac = this.ac; if (!ac || this.muted) return;
+    const t = ac.currentTime;
+    this.blip(68, t, 0.95, 'sawtooth', 0.26, 40);
+    this.blip(104, t + 0.06, 0.8, 'square', 0.11, 52);
+  },
   sfxSlide(){
     const ac = this.ac; if (!ac || this.muted || !this.noise) return;
     const t = ac.currentTime;
@@ -325,7 +350,8 @@ function newGame(){
     shake: 0, flash: 0, stage: 0, banner: 0, stageFlash: 0,
     player: { x: 0, y: 0, vy: 0, w: 28, h: STAND_H, onGround: true, jumps: 0, anim: 0,
               slide: 0, slideHeld: 0, slideKey: false },
-    obs: [], coins: [], parts: [], lines: [], weather: [],
+    obs: [], coins: [], parts: [], lines: [], weather: [], bombs: [],
+    boss: null, bossCleared: false, vignette: 0,
     nextObs: 1.1, nextCoin: 1.8
   };
   try { game.best = parseInt(localStorage.getItem('ninja_best') || '0', 10) || 0; } catch(e){}
@@ -366,6 +392,14 @@ function canStand(){
   const p = game.player;
   const box = { x: p.x + 6, y: groundY - STAND_H + 6, w: p.w - 12, h: STAND_H - 8 };
   for (const o of game.obs){ if (hit(box, o)) return false; }
+  // BOSS 二阶段身体压在头顶时也不能站
+  const b = game.boss;
+  if (b && b.phase === 2){
+    const bodyTop = groundY - b.bodyH;
+    const bodyBottom = groundY - 34;
+    const bb = { x: b.x - b.legSpan, y: bodyTop, w: b.legSpan * 2, h: bodyBottom - bodyTop };
+    if (hit(box, bb)) return false;
+  }
   return true;
 }
 function endSlide(){
@@ -514,21 +548,26 @@ function update(dt){
     return;
   }
 
-  // 累计跑动时间 -> 换世界
-  g.runTime += dt;
-  const idx = Math.floor(g.runTime / STAGE_SECONDS) % THEMES.length;
-  if (idx !== g.stage){
-    g.stage = idx;
-    g.banner = 2.4;
-    g.stageFlash = 1;
-    g.speed += 12 * SC;
-    Sound.setTheme(idx);
+  // 累计跑动时间 -> 换世界（BOSS 战期间冻结）
+  if (!g.boss){
+    g.runTime += dt;
+    if (!g.bossCleared && g.runTime >= STAGE_SECONDS) startBoss();
+  }
+  if (!g.boss){
+    const idx = Math.floor(g.runTime / STAGE_SECONDS) % THEMES.length;
+    if (idx !== g.stage){
+      g.stage = idx;
+      g.banner = 2.4;
+      g.stageFlash = 1;
+      g.speed += 12 * SC;
+      Sound.setTheme(idx);
+    }
   }
 
   const th = THEMES[g.stage];
 
-  // 难度曲线
-  g.speed = Math.min(740 * SC, g.speed + 6.5 * SC * dt);
+  // 难度曲线（BOSS 战固定速度）
+  if (!g.boss) g.speed = Math.min(740 * SC, g.speed + 6.5 * SC * dt);
   g.dist += g.speed * dt;
   g.score = Math.floor(g.dist / 12) + g.bonus;
 
@@ -569,14 +608,18 @@ function update(dt){
     }
   }
 
-  // 生成
-  g.nextObs -= dt;
-  if (g.nextObs <= 0){
-    spawnObstacle(th);
-    g.nextObs = clamp((0.62 + Math.random() * 0.62) * (520 / g.speed) + 0.22, 0.32, 2.2);
+  // 生成（BOSS 战期间只出炸弹）
+  if (g.boss){
+    updateBoss(dt);
+  } else {
+    g.nextObs -= dt;
+    if (g.nextObs <= 0){
+      spawnObstacle(th);
+      g.nextObs = clamp((0.62 + Math.random() * 0.62) * (520 / g.speed) + 0.22, 0.32, 2.2);
+    }
+    g.nextCoin -= dt;
+    if (g.nextCoin <= 0){ spawnCoins(); g.nextCoin = rand(1.6, 3.4); }
   }
-  g.nextCoin -= dt;
-  if (g.nextCoin <= 0){ spawnCoins(); g.nextCoin = rand(1.6, 3.4); }
 
   moveWorld(dt);
 }
@@ -696,6 +739,418 @@ function die(){
       life: rand(.4, .95), max: .95, r: rand(2, 4.6),
       c: i % 3 === 0 ? '#ff5f6d' : (i % 3 === 1 ? '#e8ecf5' : '#8b97b3') });
   }
+}
+
+
+/* ================= BOSS · 山神 ================= */
+const BOSS_MAX_HP = 100;
+const BOSS_BOMB_DMG = 20;
+const BOSS_TRACK = [7, 8];
+
+function startBoss(){
+  const g = game;
+  g.boss = {
+    hp: BOSS_MAX_HP, maxHp: BOSS_MAX_HP, phase: 1, state: 'intro', t: 0,
+    hurt: 0, alpha: 0,
+    handOn: false, handX: 0, handW: 46, handH: 42, handTimer: 3.4,
+    bombTimer: 1.0,
+    x: 0, legSpan: 0, bodyH: 0, chargeTimer: 0, chargeDir: -1, chargeSpeed: 0, restX: 0
+  };
+  g.obs.length = 0;
+  g.coins.length = 0;
+  g.bombs.length = 0;
+  g.vignette = 0;
+  g.speed = 300 * SC;
+  Sound.setTheme(BOSS_TRACK[0]);
+  Sound.sfxRoar();
+}
+
+function spawnBomb(){
+  const g = game;
+  if (g.bombs.length) return;                     // 场上只允许一颗
+  g.bombs.push({ x: W + 50, y: groundY - rand(40, 120), r: 15, t: 0 });
+}
+
+function explodeBomb(bx, by){
+  const g = game, b = g.boss;
+  if (!b) return;
+  b.hp = Math.max(0, b.hp - BOSS_BOMB_DMG);
+  b.hurt = 0.35;
+  g.shake = 1;
+  Sound.sfxBoom();
+  for (let i = 0; i < 28; i++){
+    g.parts.push({ x: bx, y: by, vx: rand(-400, 400), vy: rand(-400, 220),
+      life: rand(.3, .85), max: .85, r: rand(2, 5),
+      c: i % 3 === 0 ? '#ffd36e' : (i % 3 === 1 ? '#ff6a2a' : '#ffb347') });
+  }
+  if (b.hp <= 0){ bossDie(); return; }
+  if (b.phase === 1 && b.hp <= b.maxHp * 0.5) enterPhase2();
+}
+
+function enterPhase2(){
+  const g = game, b = g.boss;
+  b.phase = 2;
+  b.state = 'roar';
+  b.t = 0;
+  b.legSpan = Math.min(W * 0.33, 180);
+  b.bodyH = Math.min(H * 0.92, 330);
+  b.restX = W + b.legSpan + 40;
+  b.x = b.restX;
+  b.handOn = false;
+  g.obs.length = 0;
+  g.coins.length = 0;
+  g.shake = 1;
+  Sound.setTheme(BOSS_TRACK[1]);
+  Sound.sfxRoar();
+}
+
+function bossDie(){
+  const g = game, b = g.boss;
+  b.state = 'dying'; b.t = 0;
+  g.shake = 1;
+  Sound.sfxBoom();
+  for (let i = 0; i < 70; i++){
+    g.parts.push({
+      x: rand(0, W), y: rand(groundY - (b.phase === 2 ? b.bodyH : H * 0.6), groundY),
+      vx: rand(-320, 320), vy: rand(-520, -60),
+      life: rand(.5, 1.3), max: 1.3, r: rand(2, 6),
+      c: i % 4 === 0 ? '#6b6b78' : (i % 4 === 1 ? '#4a4a56' : (i % 4 === 2 ? '#8a8a96' : '#ff8a4d'))
+    });
+  }
+}
+
+function updateBoss(dt){
+  const g = game, b = g.boss, p = g.player;
+  if (!b) return;
+  b.t += dt;
+  if (b.hurt > 0) b.hurt = Math.max(0, b.hurt - dt);
+  if (b.alpha < 1) b.alpha = Math.min(1, b.alpha + dt * 1.5);
+
+  const dx = g.speed * dt;
+
+  // 炸弹推进 + 命中判定
+  const pb = { x: p.x + 4, y: p.y + 4, w: p.w - 8, h: p.h - 8 };
+  for (let i = g.bombs.length - 1; i >= 0; i--){
+    const bm = g.bombs[i];
+    bm.x -= dx; bm.t += dt;
+    if (bm.x < -50){ g.bombs.splice(i, 1); continue; }
+    const bb = { x: bm.x - bm.r, y: bm.y - bm.r, w: bm.r * 2, h: bm.r * 2 };
+    if (hit(pb, bb)){ g.bombs.splice(i, 1); explodeBomb(bm.x, bm.y); }
+  }
+  if (!g.boss) return;
+
+  const phb = { x: p.x + 6, y: p.y + 6, w: p.w - 12, h: p.h - 8 };
+
+  if (b.state === 'intro'){
+    if (b.t > 2.2){ b.state = 'idle'; b.t = 0; }
+
+  } else if (b.state === 'idle'){
+    if (!g.bombs.length && (b.bombTimer -= dt) <= 0){ spawnBomb(); b.bombTimer = rand(1.6, 2.4); }
+    if (b.handOn){
+      b.handX -= g.speed * 1.25 * dt;
+      const hb = { x: b.handX - b.handW / 2, y: groundY - b.handH, w: b.handW, h: b.handH };
+      if (hit(phb, hb)) die();
+      if (b.handX < -100) b.handOn = false;
+    } else if ((b.handTimer -= dt) <= 0){
+      b.handOn = true; b.handX = W + 70;
+      b.handTimer = rand(3.0, 4.2);
+      Sound.sfxRoar();
+    }
+
+  } else if (b.state === 'roar'){
+    // 从背景里跳出来，走到玩家面前
+    g.vignette = Math.min(1, g.vignette + dt * 0.8);
+    b.x -= 340 * SC * dt;
+    if (b.x <= W * 0.66){ b.x = W * 0.66; b.state = 'idle2'; b.t = 0; b.chargeTimer = 2.6; }
+
+  } else if (b.state === 'idle2'){
+    if (!g.bombs.length && b.chargeTimer > 1.7 && (b.bombTimer -= dt) <= 0){ spawnBomb(); b.bombTimer = rand(1.3, 2.0); }
+    if ((b.chargeTimer -= dt) <= 0){
+      b.state = 'chargePrep'; b.t = 0;
+      b.chargeDir = -1;                 // 在右边 -> 往左突进
+      b.chargeSpeed = 560 * SC;
+      Sound.sfxRoar();
+    }
+
+  } else if (b.state === 'chargePrep'){
+    // 蓄力预警：原地抖动，给玩家落地/滑铲的时间
+    if (b.t > 0.72){ b.state = 'charge'; b.t = 0; }
+
+  } else if (b.state === 'charge'){
+    b.x += b.chargeDir * b.chargeSpeed * dt;
+    const bodyTop = groundY - b.bodyH;
+    const bodyBottom = groundY - 34;    // 底部留 34px：滑铲(22)能钻过去
+    const box = { x: b.x - b.legSpan, y: bodyTop, w: b.legSpan * 2, h: bodyBottom - bodyTop };
+    if (hit(phb, box)) die();
+    if (b.chargeDir < 0 && b.x < -b.legSpan - 70){
+      b.x = -b.legSpan - 70;
+      b.chargeDir = 1;                  // 在左边 -> 往右突进
+      b.chargeSpeed = 660 * SC;
+      b.state = 'chargePrep'; b.t = 0.25;   // 短预警后回身冲
+      Sound.sfxRoar();
+    } else if (b.chargeDir > 0 && b.x >= W * 0.66){
+      b.x = W * 0.66;
+      b.state = 'idle2'; b.t = 0; b.chargeTimer = rand(2.8, 3.8);
+    }
+
+  } else if (b.state === 'dying'){
+    if (b.t > 2.4){
+      g.boss = null;
+      g.bossCleared = true;
+      g.bombs.length = 0;
+      g.vignette = 0;
+      g.runTime = STAGE_SECONDS;        // 直接进入第 2 关
+      g.stage = 1;
+      g.banner = 2.4;
+      g.stageFlash = 1;
+      Sound.setTheme(1);
+    }
+  }
+}
+
+/* ---- BOSS 绘制 ---- */
+function drawBoss(){
+  const g = game, b = g.boss;
+  if (!b) return;
+  let jit = b.hurt > 0 ? (Math.random() - 0.5) * 12 : 0;
+  if (b.state === 'chargePrep') jit += Math.sin(b.t * 60) * 5;
+  ctx.save();
+  ctx.globalAlpha = b.alpha;
+  if (b.phase === 1) drawBossP1(b, jit);
+  else drawBossP2(b, jit);
+  ctx.restore();
+  if (b.handOn) drawBossHand(b);
+}
+
+function drawBossP1(b, jit){
+  const topY = -24, botY = groundY - 42;
+  ctx.save();
+  ctx.translate(jit, 0);
+  const grd = ctx.createLinearGradient(0, topY, 0, botY);
+  grd.addColorStop(0, '#1b1b22');
+  grd.addColorStop(0.45, '#33333d');
+  grd.addColorStop(1, '#17171d');
+  ctx.fillStyle = grd;
+  ctx.beginPath();
+  ctx.moveTo(-60, botY);
+  ctx.lineTo(-60, topY + 150);
+  ctx.lineTo(W * 0.10, topY + 60);
+  ctx.lineTo(W * 0.28, topY + 110);
+  ctx.lineTo(W * 0.46, topY + 24);
+  ctx.lineTo(W * 0.64, topY + 96);
+  ctx.lineTo(W * 0.82, topY + 44);
+  ctx.lineTo(W + 60, topY + 130);
+  ctx.lineTo(W + 60, botY);
+  ctx.closePath(); ctx.fill();
+
+  // 岩纹
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 2;
+  for (let i = 1; i < 7; i++){
+    const y = topY + 40 + i * (botY - topY) / 8;
+    ctx.beginPath();
+    ctx.moveTo(-60, y);
+    for (let x = -60; x < W + 60; x += 70){
+      ctx.lineTo(x + 35, y + Math.sin((x + i * 90) * 0.05) * 12);
+    }
+    ctx.stroke();
+  }
+  // 眼睛
+  const ey = topY + (botY - topY) * 0.42;
+  const ex = W * 0.5;
+  const glow = ctx.createRadialGradient(ex, ey, 4, ex, ey, 130);
+  glow.addColorStop(0, 'rgba(255,90,60,0.35)');
+  glow.addColorStop(1, 'rgba(255,90,60,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(ex, ey, 130, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = b.hurt > 0 ? '#fff2a8' : '#ff6a3c';
+  for (const s of [-1, 1]){
+    ctx.beginPath();
+    ctx.ellipse(ex + s * 54, ey, 20, 11, s * 0.12, 0, 6.2832);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#2a0d08';
+  for (const s of [-1, 1]){
+    ctx.beginPath(); ctx.arc(ex + s * 54, ey, 4.5, 0, 6.2832); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawBossHand(b){
+  const hx = b.handX, hy = groundY - b.handH;
+  ctx.save();
+  // 从山体伸出的粗手臂
+  const armGrd = ctx.createLinearGradient(0, hy, 0, hy + b.handH);
+  armGrd.addColorStop(0, '#4e4e5c');
+  armGrd.addColorStop(0.5, '#33333e');
+  armGrd.addColorStop(1, '#1b1b22');
+  ctx.fillStyle = armGrd;
+  roundRect(hx + b.handW * 0.35, hy + b.handH * 0.12, W - hx, b.handH * 0.72, 10);
+  ctx.fill();
+  // 手臂上的裂纹
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 2;
+  for (let x = hx + 40; x < W; x += 46){
+    ctx.beginPath();
+    ctx.moveTo(x, hy + b.handH * 0.18);
+    ctx.lineTo(x + 10, hy + b.handH * 0.78);
+    ctx.stroke();
+  }
+  // 拳头
+  const grd = ctx.createLinearGradient(hx - b.handW, hy, hx + 10, hy + b.handH);
+  grd.addColorStop(0, '#5a5a68');
+  grd.addColorStop(1, '#22222b');
+  ctx.fillStyle = grd;
+  roundRect(hx - b.handW, hy, b.handW * 1.35, b.handH, 15); ctx.fill();
+  // 指节
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 2.4;
+  for (let i = 1; i < 4; i++){
+    const y = hy + b.handH * i / 4;
+    ctx.beginPath(); ctx.moveTo(hx - b.handW + 5, y); ctx.lineTo(hx + b.handW * 0.3, y); ctx.stroke();
+  }
+  // 高光
+  ctx.fillStyle = 'rgba(255,255,255,0.10)';
+  ctx.fillRect(hx - b.handW + 6, hy + 6, b.handW * 0.3, b.handH - 12);
+  ctx.restore();
+}
+
+function drawBossP2(b, jit){
+  const gy = groundY;
+  const x = b.x + jit;
+  const span = b.legSpan;
+  const bodyTop = gy - b.bodyH;
+  const bodyBottom = gy - 34;
+
+  // 腿（两条，中间留缝）
+  const legW = span * 0.34;
+  const legGrd = ctx.createLinearGradient(0, gy - 100, 0, gy);
+  legGrd.addColorStop(0, '#3a3a45');
+  legGrd.addColorStop(1, '#16161c');
+  ctx.fillStyle = legGrd;
+  roundRect(x - span + 4, gy - 96, legW, 96, 8); ctx.fill();
+  roundRect(x + span - legW - 4, gy - 96, legW, 96, 8); ctx.fill();
+
+  // 躯干
+  const grd = ctx.createLinearGradient(0, bodyTop, 0, bodyBottom);
+  grd.addColorStop(0, '#43434f');
+  grd.addColorStop(0.6, '#2b2b34');
+  grd.addColorStop(1, '#191920');
+  ctx.fillStyle = grd;
+  roundRect(x - span, bodyTop, span * 2, bodyBottom - bodyTop, 20); ctx.fill();
+
+  // 石块分块纹理
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 2;
+  for (let i = 1; i < 5; i++){
+    const y = bodyTop + (bodyBottom - bodyTop) * i / 5;
+    ctx.beginPath(); ctx.moveTo(x - span + 8, y); ctx.lineTo(x + span - 8, y); ctx.stroke();
+  }
+  // 头
+  const headW = span * 0.9, headH = Math.min(120, b.bodyH * 0.28);
+  const hx = x - headW / 2, hy = bodyTop - headH * 0.82;
+  ctx.fillStyle = '#3a3a45';
+  roundRect(hx, hy, headW, headH, 14); ctx.fill();
+  // 眼睛
+  ctx.fillStyle = b.hurt > 0 ? '#fff2a8' : '#ff5a3c';
+  for (const s of [-1, 1]){
+    ctx.beginPath();
+    ctx.ellipse(x + s * headW * 0.2, hy + headH * 0.42, 9, 6, 0, 0, 6.2832);
+    ctx.fill();
+  }
+  // 头顶的岩石尖
+  ctx.fillStyle = '#2b2b34';
+  ctx.beginPath();
+  ctx.moveTo(x - headW * 0.34, hy + 4);
+  ctx.lineTo(x - headW * 0.16, hy - headH * 0.34);
+  ctx.lineTo(x + headW * 0.04, hy + 4);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x + headW * 0.08, hy + 4);
+  ctx.lineTo(x + headW * 0.28, hy - headH * 0.22);
+  ctx.lineTo(x + headW * 0.44, hy + 4);
+  ctx.closePath(); ctx.fill();
+}
+
+function drawBossHUD(){
+  const b = game.boss;
+  if (!b) return;
+  const bw = Math.min(W * 0.56, 480);
+  const bx = (W - bw) / 2 + 20;
+  const by = 14, bh = 13;
+
+  // 头像
+  const ax = bx - 26, ay = by + bh / 2, ar = 15;
+  ctx.save();
+  ctx.fillStyle = 'rgba(8,10,16,0.75)';
+  ctx.beginPath(); ctx.arc(ax, ay, ar + 2, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = b.phase === 2 ? '#5a3a3a' : '#4a4a56';
+  ctx.beginPath(); ctx.arc(ax, ay, ar, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = b.hurt > 0 ? '#fff2a8' : '#ff5a3c';
+  ctx.beginPath(); ctx.arc(ax - 5, ay - 1, 2.6, 0, 6.2832); ctx.fill();
+  ctx.beginPath(); ctx.arc(ax + 5, ay - 1, 2.6, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = '#2a2a33';
+  ctx.beginPath();
+  ctx.moveTo(ax - 7, ay + 5); ctx.lineTo(ax + 7, ay + 5); ctx.lineTo(ax, ay + 10);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  // 条框
+  ctx.fillStyle = 'rgba(6,8,14,0.72)';
+  roundRect(bx - 4, by - 4, bw + 8, bh + 8, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.5;
+  roundRect(bx - 4, by - 4, bw + 8, bh + 8, 7); ctx.stroke();
+
+  // 血量
+  const ratio = clamp(b.hp / b.maxHp, 0, 1);
+  const col = b.phase === 2 ? '#ff4d2e' : '#d0424f';
+  const grd = ctx.createLinearGradient(bx, by, bx, by + bh);
+  grd.addColorStop(0, b.phase === 2 ? '#ff8a5c' : '#e8616f');
+  grd.addColorStop(1, col);
+  ctx.fillStyle = grd;
+  roundRect(bx, by, Math.max(0, bw * ratio), bh, 4); ctx.fill();
+  // 半血刻度
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(bx + bw * 0.5, by - 2); ctx.lineTo(bx + bw * 0.5, by + bh + 2);
+  ctx.stroke();
+
+  // 名字
+  ctx.fillStyle = 'rgba(232,236,245,0.9)';
+  ctx.font = '700 11px -apple-system,"PingFang SC",Arial';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillText('山神', ax + ar + 6, by - 1);
+}
+
+function drawBombs(){
+  for (const bm of game.bombs){
+    const pulse = 1 + Math.sin(bm.t * 12) * 0.07;
+    const gl = ctx.createRadialGradient(bm.x, bm.y, 2, bm.x, bm.y, bm.r * 2.6);
+    gl.addColorStop(0, 'rgba(255,120,60,0.42)');
+    gl.addColorStop(1, 'rgba(255,120,60,0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.arc(bm.x, bm.y, bm.r * 2.6, 0, 6.2832); ctx.fill();
+
+    ctx.fillStyle = '#15151b';
+    ctx.beginPath(); ctx.arc(bm.x, bm.y, bm.r * pulse, 0, 6.2832); ctx.fill();
+    ctx.strokeStyle = '#ff7a3c'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(bm.x, bm.y, bm.r * pulse, 0, 6.2832); ctx.stroke();
+
+    // 引线
+    const sx = bm.x + bm.r * 0.75, sy = bm.y - bm.r * 1.05;
+    ctx.strokeStyle = '#c9a06a'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(bm.x + 5, bm.y - bm.r + 3); ctx.lineTo(sx, sy); ctx.stroke();
+    ctx.fillStyle = Math.sin(bm.t * 30) > 0 ? '#ffd36e' : '#ff6a2a';
+    ctx.beginPath(); ctx.arc(sx, sy, 3.4, 0, 6.2832); ctx.fill();
+  }
+}
+
+function drawVignette(){
+  const g = game;
+  if (!g.vignette || g.vignette <= 0) return;
+  const v = g.vignette;
+  const grd = ctx.createRadialGradient(W / 2, H * 0.58, H * 0.16, W / 2, H * 0.58, Math.max(W, H) * 0.78);
+  grd.addColorStop(0, 'rgba(0,0,0,0)');
+  grd.addColorStop(0.65, 'rgba(0,0,0,' + (0.35 * v).toFixed(3) + ')');
+  grd.addColorStop(1, 'rgba(0,0,0,' + (0.9 * v).toFixed(3) + ')');
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, 0, W, H);
 }
 
 /* ================= 绘制 ================= */
@@ -1441,6 +1896,8 @@ function render(){
   drawGround(th);
   for (const o of g.obs) drawObstacle(o, th);
   drawCoins();
+  if (g.boss) drawBoss();
+  drawBombs();
   drawPlayer();
   drawWeather(th);
   drawParticles();
@@ -1454,7 +1911,9 @@ function render(){
     ctx.fillStyle = 'rgba(255,255,255,' + (g.stageFlash * 0.28).toFixed(3) + ')';
     ctx.fillRect(0, 0, W, H);
   }
+  drawVignette();
   drawHUD();
+  if (g.boss) drawBossHUD();
   drawBanner();
   drawOverlay();
 }
