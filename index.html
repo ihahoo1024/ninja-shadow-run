@@ -461,7 +461,7 @@ function spawnObstacle(th){
 }
 
 // 需要滑铲的障碍附近不放假卷轴（两者同速移动，相对位置不会变）
-const SLIDE_CLEAR = 100;
+const SLIDE_CLEAR = 170;   // 滑铲障碍前后这么宽的范围内不许出现卷轴
 function nearSlideObstacle(x, w){
   for (const o of game.obs){
     if (o.type !== 'gate' && o.type !== 'beam') continue;
