@@ -60,7 +60,7 @@ const THEMES = [
     name: '夜山', tag: '第 1 关',
     sky: ['#101526', '#1a2036', '#242c46'],
     moon: { c: '#f7eccd', glow: '255,240,210', x: 0.78, y: 0.24, r: 0.09, alpha: 1 },
-    m1: '#151b2c', m2: '#101524',
+    m1: '#151b2c', m2: '#101524', deco: 'pine', decoColor: '#0b1020',
     ground: ['#1d2436', '#0e1220'], groundLine: '#3a4661', lines: 'rgba(90,110,150,0.28)',
     weather: 'none', stars: true,
     rockA: '#59647f', rockB: '#2b3348', hi: 'rgba(255,255,255,0.10)',
@@ -78,7 +78,7 @@ const THEMES = [
     name: '黄昏沙丘', tag: '第 2 关',
     sky: ['#2a1830', '#7c3a34', '#d97a45'],
     moon: { c: '#ffd9a0', glow: '255,180,110', x: 0.72, y: 0.5, r: 0.13, alpha: 1 },
-    m1: '#5a2f34', m2: '#3a1f28',
+    m1: '#5a2f34', m2: '#3a1f28', hills: 'dune', deco: 'cactus', decoColor: '#43241a',
     ground: ['#6b452a', '#2e1c14'], groundLine: '#c98a52', lines: 'rgba(255,190,130,0.22)',
     weather: 'dust', stars: false,
     rockA: '#b98a55', rockB: '#6d4a26', hi: 'rgba(255,220,170,0.16)',
@@ -96,7 +96,7 @@ const THEMES = [
     name: '雨夜竹林', tag: '第 3 关',
     sky: ['#0a1a20', '#10303a', '#17454f'],
     moon: { c: '#cfe8ef', glow: '190,230,240', x: 0.82, y: 0.2, r: 0.06, alpha: 0.55 },
-    m1: '#0d2229', m2: '#08181e',
+    m1: '#0d2229', m2: '#08181e', deco: 'bamboo', decoColor: '#07181c',
     ground: ['#122a2c', '#07161a'], groundLine: '#2e6b6b', lines: 'rgba(120,200,200,0.20)',
     weather: 'rain', stars: true,
     rockA: '#5c7a72', rockB: '#2c3f3c', hi: 'rgba(200,255,250,0.12)',
@@ -114,7 +114,7 @@ const THEMES = [
     name: '雪原', tag: '第 4 关',
     sky: ['#1b2436', '#3a4a63', '#7e93ad'],
     moon: { c: '#ffffff', glow: '230,245,255', x: 0.24, y: 0.22, r: 0.07, alpha: 0.8 },
-    m1: '#2a3550', m2: '#1b2338',
+    m1: '#2a3550', m2: '#1b2338', deco: 'snowpine', decoColor: '#1e2a42',
     ground: ['#c9d8e8', '#7d90a8'], groundLine: '#eaf3ff', lines: 'rgba(255,255,255,0.30)',
     weather: 'snow', stars: false,
     rockA: '#9fb4cf', rockB: '#5f7794', hi: 'rgba(255,255,255,0.35)',
@@ -132,7 +132,7 @@ const THEMES = [
     name: '熔岩洞窟', tag: '第 5 关',
     sky: ['#1a0a0a', '#3a1210', '#7a2415'],
     moon: { c: '#ff8a3d', glow: '255,110,40', x: 0.6, y: 0.62, r: 0.16, alpha: 0.5 },
-    m1: '#2a0f0c', m2: '#170707',
+    m1: '#2a0f0c', m2: '#170707', deco: 'cave', decoColor: '#120606',
     ground: ['#3a1612', '#150606'], groundLine: '#ff6a2a', lines: 'rgba(255,120,60,0.28)',
     weather: 'ember', stars: false,
     rockA: '#5a2a22', rockB: '#240c0a', hi: 'rgba(255,150,80,0.45)',
@@ -150,7 +150,7 @@ const THEMES = [
     name: '幽玄神社', tag: '第 6 关',
     sky: ['#1a0f24', '#3a1533', '#6b2340'],
     moon: { c: '#ff9b8a', glow: '255,120,100', x: 0.68, y: 0.3, r: 0.12, alpha: 1 },
-    m1: '#2a1029', m2: '#180a1a',
+    m1: '#2a1029', m2: '#180a1a', deco: 'torii', decoColor: '#1d0a16',
     ground: ['#2a1526', '#120810'], groundLine: '#a3465f', lines: 'rgba(200,90,120,0.22)',
     weather: 'petal', stars: true,
     rockA: '#6b4a5e', rockB: '#331f2c', hi: 'rgba(255,200,210,0.16)',
@@ -167,7 +167,7 @@ const THEMES = [
     name: '星空云端', tag: '第 7 关',
     sky: ['#0d1030', '#2a2a5e', '#5a4f8a'],
     moon: { c: '#e8f0ff', glow: '210,225,255', x: 0.2, y: 0.18, r: 0.05, alpha: 0.9 },
-    m1: '#1b1c3d', m2: '#121228', hills: 'cloud',
+    m1: '#1b1c3d', m2: '#121228', hills: 'cloud', deco: 'island', decoColor: '#151534',
     ground: ['#b9c3e6', '#6a6f9e'], groundLine: '#eef3ff', lines: 'rgba(255,255,255,0.32)',
     weather: 'spark', stars: true,
     rockA: '#8f97c4', rockB: '#4a4f78', hi: 'rgba(255,255,255,0.30)',
@@ -744,7 +744,7 @@ function die(){
 
 /* ================= BOSS · 山神 ================= */
 const BOSS_MAX_HP = 100;
-const BOSS_BOMB_DMG = 20;
+const BOSS_BOMB_DMG = 14;
 const BOSS_TRACK = [7, 8];
 
 function startBoss(){
@@ -1208,10 +1208,15 @@ function drawVignette(){
   const g = game;
   if (!g.vignette || g.vignette <= 0) return;
   const v = g.vignette;
-  const grd = ctx.createRadialGradient(W / 2, H * 0.58, H * 0.16, W / 2, H * 0.58, Math.max(W, H) * 0.78);
+  const p = g.player;
+  // 视野收缩成角色周围的一圈
+  const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+  const inner = H * (0.92 - 0.42 * v);          // v=1 时约 0.5H
+  const outer = inner + Math.max(70, H * 0.5);
+  const grd = ctx.createRadialGradient(cx, cy, inner, cx, cy, outer);
   grd.addColorStop(0, 'rgba(0,0,0,0)');
-  grd.addColorStop(0.65, 'rgba(0,0,0,' + (0.35 * v).toFixed(3) + ')');
-  grd.addColorStop(1, 'rgba(0,0,0,' + (0.9 * v).toFixed(3) + ')');
+  grd.addColorStop(0.45, 'rgba(0,0,0,' + (0.45 * v).toFixed(3) + ')');
+  grd.addColorStop(1, 'rgba(0,0,0,' + (0.84 * v).toFixed(3) + ')');
   ctx.fillStyle = grd;
   ctx.fillRect(0, 0, W, H);
 }
@@ -1239,6 +1244,148 @@ function drawCloudHills(off, baseY, amp, color){
     if (i < 0) i += MN;
     const r = amp * (0.52 + 0.46 * Math.abs(Math.sin(i * 1.9) * Math.cos(i * 0.7)));
     ctx.beginPath(); ctx.arc(x, baseY, r, Math.PI, 0); ctx.fill();
+  }
+}
+
+
+// 沙丘：圆滑起伏的曲线（只用整数谐波，保证视差无缝）
+function drawDunes(off, baseY, amp, color){
+  ctx.fillStyle = color;
+  const k = 2 * Math.PI / MPERIOD;
+  ctx.beginPath();
+  ctx.moveTo(-240, groundY + 20);
+  for (let x = -240; x <= W + 260; x += 14){
+    const u = k * (x - off);
+    const y = baseY - amp * (0.34 + 0.30 * Math.sin(u) + 0.16 * Math.sin(2 * u + 1.1) + 0.09 * Math.sin(3 * u + 2.4));
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(W + 260, groundY + 20);
+  ctx.closePath(); ctx.fill();
+}
+
+function drawPine(cx, base, h, w){
+  ctx.beginPath();
+  ctx.moveTo(cx, base - h);
+  ctx.lineTo(cx - w * 0.5, base - h * 0.34);
+  ctx.lineTo(cx - w * 0.22, base - h * 0.34);
+  ctx.lineTo(cx - w * 0.44, base - h * 0.08);
+  ctx.lineTo(cx + w * 0.44, base - h * 0.08);
+  ctx.lineTo(cx + w * 0.22, base - h * 0.34);
+  ctx.lineTo(cx + w * 0.5, base - h * 0.34);
+  ctx.closePath(); ctx.fill();
+  ctx.fillRect(cx - 3, base - h * 0.1, 6, h * 0.1);
+}
+
+// 每关独有的中景剪影
+function drawDeco(th, off){
+  const kind = th.deco;
+  if (!kind) return;
+  const col = th.decoColor || th.m2;
+  const base = groundY - 4;
+  const maxH = groundY * 0.82;
+
+  if (kind === 'pine'){
+    ctx.fillStyle = col;
+    const sp = 135;
+    for (let x = -280 + off; x < W + 300; x += sp){
+      let i = Math.round((x - off) / sp) % 8; if (i < 0) i += 8;
+      drawPine(x, base, Math.min(maxH, 54 + (i % 3) * 20), 30 + (i % 2) * 10);
+    }
+
+  } else if (kind === 'cactus'){
+    ctx.fillStyle = col;
+    const sp = 180;
+    for (let x = -280 + off; x < W + 300; x += sp){
+      let i = Math.round((x - off) / sp) % 6; if (i < 0) i += 6;
+      if (i % 2) continue;
+      const hh = Math.min(maxH * 0.7, 44 + (i % 3) * 12);
+      ctx.fillRect(x - 5, base - hh, 10, hh);
+      ctx.fillRect(x - 22, base - hh * 0.6, 8, hh * 0.36);
+      ctx.fillRect(x - 22, base - hh * 0.6, 17, 8);
+      ctx.fillRect(x + 14, base - hh * 0.48, 8, hh * 0.3);
+      ctx.fillRect(x + 5, base - hh * 0.48, 17, 8);
+    }
+
+  } else if (kind === 'bamboo'){
+    const sp = 66;
+    for (let x = -280 + off; x < W + 300; x += sp){
+      let i = Math.round((x - off) / sp) % 16; if (i < 0) i += 16;
+      const hh = Math.min(maxH, 108 + (i % 5) * 22);
+      const wd = 8 + (i % 3) * 2;
+      // 竹竿
+      ctx.fillStyle = col;
+      roundRect(x, base - hh, wd, hh, wd * 0.45); ctx.fill();
+      // 竹节
+      ctx.fillStyle = 'rgba(170,235,200,0.20)';
+      for (let y = base - hh + 30; y < base - 8; y += 34) ctx.fillRect(x - 1, y, wd + 2, 2.5);
+      // 竹叶
+      ctx.fillStyle = col;
+      for (let k = 0; k < 3; k++){
+        const ly = base - hh + 12 + k * 17;
+        const dir = ((i + k) % 2) ? 1 : -1;
+        const ax = x + (dir > 0 ? wd : 0);
+        ctx.beginPath();
+        ctx.moveTo(ax, ly);
+        ctx.quadraticCurveTo(x + dir * 26, ly - 11, x + dir * 42, ly + 3);
+        ctx.quadraticCurveTo(x + dir * 24, ly - 3, ax, ly + 6);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+
+  } else if (kind === 'snowpine'){
+    const sp = 135;
+    for (let x = -280 + off; x < W + 300; x += sp){
+      let i = Math.round((x - off) / sp) % 8; if (i < 0) i += 8;
+      const hh = Math.min(maxH, 52 + (i % 3) * 18), bw = 28 + (i % 2) * 10;
+      ctx.fillStyle = col;
+      drawPine(x, base, hh, bw);
+      ctx.fillStyle = 'rgba(238,246,255,0.62)';
+      ctx.beginPath();
+      ctx.moveTo(x, base - hh - 2);
+      ctx.lineTo(x - bw * 0.17, base - hh * 0.7);
+      ctx.lineTo(x + bw * 0.17, base - hh * 0.7);
+      ctx.closePath(); ctx.fill();
+    }
+
+  } else if (kind === 'cave'){
+    ctx.fillStyle = col;
+    const sp = 90;
+    for (let x = -280 + off; x < W + 300; x += sp){
+      let i = Math.round((x - off) / sp) % 12; if (i < 0) i += 12;
+      const hh = 34 + (i % 4) * 26, wd = 14 + (i % 3) * 9;
+      ctx.beginPath();
+      ctx.moveTo(x - wd / 2, -6);
+      ctx.lineTo(x + wd / 2, -6);
+      ctx.lineTo(x, hh);
+      ctx.closePath(); ctx.fill();
+    }
+
+  } else if (kind === 'torii'){
+    ctx.fillStyle = col;
+    const sp = 180;
+    for (let x = -280 + off; x < W + 300; x += sp){
+      let i = Math.round((x - off) / sp) % 6; if (i < 0) i += 6;
+      const hh = Math.min(maxH * 0.6, 48 + (i % 2) * 12), wd = 44;
+      ctx.fillRect(x - wd / 2, base - hh, 5, hh);
+      ctx.fillRect(x + wd / 2 - 5, base - hh, 5, hh);
+      ctx.fillRect(x - wd / 2 - 7, base - hh, wd + 14, 5);
+      ctx.fillRect(x - wd / 2 - 3, base - hh * 0.72, wd + 6, 4);
+    }
+
+  } else if (kind === 'island'){
+    ctx.fillStyle = col;
+    const sp = 270;
+    for (let x = -280 + off; x < W + 300; x += sp){
+      let i = Math.round((x - off) / sp) % 4; if (i < 0) i += 4;
+      const yy = groundY - 92 - (i % 3) * 32;
+      const wd = 74 + (i % 2) * 30;
+      ctx.beginPath(); ctx.ellipse(x, yy, wd / 2, 9, 0, 0, 6.2832); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(x - wd * 0.3, yy + 4);
+      ctx.lineTo(x, yy + 44);
+      ctx.lineTo(x + wd * 0.3, yy + 4);
+      ctx.closePath(); ctx.fill();
+    }
   }
 }
 
@@ -1295,9 +1442,10 @@ function drawSky(th){
   }
 
   // 远山（视差）
-  const drawHill = th.hills === 'cloud' ? drawCloudHills : drawMountains;
+  const drawHill = th.hills === 'cloud' ? drawCloudHills : (th.hills === 'dune' ? drawDunes : drawMountains);
   drawHill(-(game.dist * 0.08) % MPERIOD, groundY - H * 0.12, H * 0.34, th.m1);
   drawHill(-(game.dist * 0.16) % MPERIOD, groundY - H * 0.02, H * 0.24, th.m2);
+  drawDeco(th, -(game.dist * 0.26) % MPERIOD);
 
   // 速度线
   ctx.strokeStyle = '#cfe0ff';
