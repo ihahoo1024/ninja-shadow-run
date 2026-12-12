@@ -752,7 +752,7 @@ function startBoss(){
   g.boss = {
     hp: BOSS_MAX_HP, maxHp: BOSS_MAX_HP, phase: 1, state: 'intro', t: 0,
     hurt: 0, alpha: 0,
-    handOn: false, handX: 0, handW: 46, handH: 42, handTimer: 3.4,
+    handOn: false, handX: 0, handW: 74, handH: 60, handTimer: 3.4,
     bombTimer: 1.0,
     x: 0, legSpan: 0, bodyH: 0, chargeTimer: 0, chargeDir: -1, chargeSpeed: 0, restX: 0
   };
@@ -830,9 +830,20 @@ function updateBoss(dt){
 
   // 炸弹推进 + 命中判定
   const pb = { x: p.x + 4, y: p.y + 4, w: p.w - 8, h: p.h - 8 };
+  const pcx = p.x + p.w / 2, pcy = p.y + p.h / 2;
   for (let i = g.bombs.length - 1; i >= 0; i--){
     const bm = g.bombs[i];
-    bm.x -= dx; bm.t += dt;
+    bm.t += dt;
+    const ddx = pcx - bm.x, ddy = pcy - bm.y;
+    const dist = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
+    if (!bm.att && dist < MAGNET_R) bm.att = 1;      // 靠近就吸
+    if (bm.att){
+      const sp = MAGNET_SPEED * (1 + Math.min(1.4, (MAGNET_R - Math.min(dist, MAGNET_R)) / 40));
+      bm.x += ddx / dist * sp * dt;
+      bm.y += ddy / dist * sp * dt;
+    } else {
+      bm.x -= dx;
+    }
     if (bm.x < -50){ g.bombs.splice(i, 1); continue; }
     const bb = { x: bm.x - bm.r, y: bm.y - bm.r, w: bm.r * 2, h: bm.r * 2 };
     if (hit(pb, bb)){ g.bombs.splice(i, 1); explodeBomb(bm.x, bm.y); }
@@ -847,8 +858,9 @@ function updateBoss(dt){
   } else if (b.state === 'idle'){
     if (!g.bombs.length && (b.bombTimer -= dt) <= 0){ spawnBomb(); b.bombTimer = rand(1.6, 2.4); }
     if (b.handOn){
-      b.handX -= g.speed * 1.25 * dt;
-      const hb = { x: b.handX - b.handW / 2, y: groundY - b.handH, w: b.handW, h: b.handH };
+      b.handX -= g.speed * 1.95 * dt;
+      const hb = { x: b.handX - b.handW * 0.33, y: groundY - b.handH * 0.62,
+                   w: b.handW * 0.66, h: b.handH * 0.62 };
       if (hit(phb, hb)) die();
       if (b.handX < -100) b.handOn = false;
     } else if ((b.handTimer -= dt) <= 0){
@@ -976,39 +988,80 @@ function drawBossP1(b, jit){
 }
 
 function drawBossHand(b){
-  const hx = b.handX, hy = groundY - b.handH;
+  const cx = b.handX, w = b.handW, h = b.handH;
+  const hy = groundY - h;
+  const left = cx - w / 2, right = cx + w / 2;
+  const r = Math.min(16, w * 0.22);
   ctx.save();
-  // 从山体伸出的粗手臂
-  const armGrd = ctx.createLinearGradient(0, hy, 0, hy + b.handH);
-  armGrd.addColorStop(0, '#4e4e5c');
-  armGrd.addColorStop(0.5, '#33333e');
-  armGrd.addColorStop(1, '#1b1b22');
-  ctx.fillStyle = armGrd;
-  roundRect(hx + b.handW * 0.35, hy + b.handH * 0.12, W - hx, b.handH * 0.72, 10);
+
+  // 速度残影
+  for (let i = 3; i >= 1; i--){
+    ctx.globalAlpha = 0.10 / i;
+    ctx.fillStyle = '#c8c8dc';
+    roundRect(left + w * (0.3 + i * 0.5), hy + h * 0.14, w * 0.85, h * 0.72, r);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // 手腕（右侧一小截，迅速淡出）
+  const wristGrd = ctx.createLinearGradient(right - 10, 0, right + w * 0.45, 0);
+  wristGrd.addColorStop(0, 'rgba(120,120,140,0.9)');
+  wristGrd.addColorStop(1, 'rgba(80,80,100,0)');
+  ctx.fillStyle = wristGrd;
+  roundRect(right - 12, hy + h * 0.2, w * 0.5, h * 0.6, 10);
   ctx.fill();
-  // 手臂上的裂纹
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 2;
-  for (let x = hx + 40; x < W; x += 46){
-    ctx.beginPath();
-    ctx.moveTo(x, hy + b.handH * 0.18);
-    ctx.lineTo(x + 10, hy + b.handH * 0.78);
-    ctx.stroke();
-  }
-  // 拳头
-  const grd = ctx.createLinearGradient(hx - b.handW, hy, hx + 10, hy + b.handH);
-  grd.addColorStop(0, '#5a5a68');
-  grd.addColorStop(1, '#22222b');
+
+  // 拳头主体
+  const grd = ctx.createLinearGradient(left, hy, right, hy + h);
+  grd.addColorStop(0, '#8f8fa4');
+  grd.addColorStop(0.45, '#65657c');
+  grd.addColorStop(1, '#34343f');
   ctx.fillStyle = grd;
-  roundRect(hx - b.handW, hy, b.handW * 1.35, b.handH, 15); ctx.fill();
-  // 指节
-  ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 2.4;
-  for (let i = 1; i < 4; i++){
-    const y = hy + b.handH * i / 4;
-    ctx.beginPath(); ctx.moveTo(hx - b.handW + 5, y); ctx.lineTo(hx + b.handW * 0.3, y); ctx.stroke();
+  roundRect(left, hy, w, h, r); ctx.fill();
+
+  // 四个指节（左侧前沿）
+  const kh = h * 0.19, kw = w * 0.36;
+  ctx.fillStyle = '#83839a';
+  for (let i = 0; i < 4; i++){
+    const ky = hy + h * 0.07 + i * (h * 0.84 / 4);
+    roundRect(left + w * 0.03, ky, kw, kh, kh * 0.45);
+    ctx.fill();
   }
+  ctx.strokeStyle = 'rgba(18,18,26,0.5)'; ctx.lineWidth = 2;
+  for (let i = 1; i < 4; i++){
+    const ky = hy + h * 0.07 + i * (h * 0.84 / 4);
+    ctx.beginPath(); ctx.moveTo(left + w * 0.03, ky); ctx.lineTo(left + w * 0.42, ky); ctx.stroke();
+  }
+
+  // 拇指
+  ctx.fillStyle = '#75758b';
+  roundRect(left + w * 0.36, hy + h * 0.6, w * 0.48, h * 0.3, 8);
+  ctx.fill();
+
+  // 裂纹
+  ctx.strokeStyle = 'rgba(14,14,20,0.45)'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(left + w * 0.52, hy + h * 0.08);
+  ctx.lineTo(left + w * 0.63, hy + h * 0.44);
+  ctx.lineTo(left + w * 0.56, hy + h * 0.82);
+  ctx.stroke();
+
   // 高光
-  ctx.fillStyle = 'rgba(255,255,255,0.10)';
-  ctx.fillRect(hx - b.handW + 6, hy + 6, b.handW * 0.3, b.handH - 12);
+  ctx.fillStyle = 'rgba(255,255,255,0.20)';
+  roundRect(left + w * 0.08, hy + h * 0.06, w * 0.28, h * 0.14, 5);
+  ctx.fill();
+
+  // 描边
+  ctx.strokeStyle = 'rgba(235,235,250,0.32)'; ctx.lineWidth = 2;
+  roundRect(left, hy, w, h, r); ctx.stroke();
+
+  // 地面尘土
+  ctx.fillStyle = 'rgba(200,190,180,0.30)';
+  for (let i = 0; i < 4; i++){
+    ctx.beginPath();
+    ctx.arc(left - 6 - i * 11, groundY - 3 - i * 2, 4 + i * 2, 0, 6.2832);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -1120,6 +1173,16 @@ function drawBossHUD(){
 
 function drawBombs(){
   for (const bm of game.bombs){
+    if (bm.att){
+      // 被吸走时的橙色牵引线
+      const p = game.player;
+      const pcx = p.x + p.w / 2, pcy = p.y + p.h / 2;
+      const grd = ctx.createLinearGradient(bm.x, bm.y, pcx, pcy);
+      grd.addColorStop(0, 'rgba(255,140,70,0.7)');
+      grd.addColorStop(1, 'rgba(255,140,70,0.05)');
+      ctx.strokeStyle = grd; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(bm.x, bm.y); ctx.lineTo(pcx, pcy); ctx.stroke();
+    }
     const pulse = 1 + Math.sin(bm.t * 12) * 0.07;
     const gl = ctx.createRadialGradient(bm.x, bm.y, 2, bm.x, bm.y, bm.r * 2.6);
     gl.addColorStop(0, 'rgba(255,120,60,0.42)');
