@@ -696,6 +696,12 @@ function stepParticles(dt){
     if (q.life <= 0){ ps.splice(i, 1); continue; }
     q.vy += 900 * dt;
     q.x += q.vx * dt; q.y += q.vy * dt;
+    if (q.land && q.y > groundY - q.r){
+      q.y = groundY - q.r;
+      q.vy *= -0.22;
+      q.vx *= 0.6;
+      if (Math.abs(q.vy) < 45) q.vy = 0;
+    }
   }
 }
 
@@ -821,17 +827,27 @@ function enterPhase2(){
 function bossDie(){
   const g = game, b = g.boss;
   b.state = 'dying'; b.t = 0;
-  b.alpha = 0;              // 本体瞬间消失，只留碎石
   b.handOn = false;
   b.roar = 0;
   g.shake = 1;
   Sound.sfxBoom();
-  for (let i = 0; i < 70; i++){
+
+  // 本体碎成石块：按本体范围撒点，石块会落到地面堆着
+  const area = b.phase === 2
+    ? { x0: b.x - b.legSpan, x1: b.x + b.legSpan, y0: groundY - b.bodyH, y1: groundY - 30 }
+    : { x0: -10, x1: W + 10, y0: 0, y1: groundY - 10 };
+  const cx0 = b.phase === 2 ? b.x : W / 2;
+  const stones = ['#6b6b78', '#4a4a56', '#8a8a96', '#33333f'];
+  for (let i = 0; i < 64; i++){
+    const px = rand(area.x0, area.x1), py = rand(area.y0, area.y1);
     g.parts.push({
-      x: rand(0, W), y: rand(groundY - (b.phase === 2 ? b.bodyH : H * 0.6), groundY),
-      vx: rand(-320, 320), vy: rand(-520, -60),
-      life: rand(.5, 1.3), max: 1.3, r: rand(2, 6),
-      c: i % 4 === 0 ? '#6b6b78' : (i % 4 === 1 ? '#4a4a56' : (i % 4 === 2 ? '#8a8a96' : '#ff8a4d'))
+      x: px, y: py,
+      vx: (px - cx0) * 0.5 + rand(-80, 80),
+      vy: rand(-220, 90),
+      life: rand(1.7, 2.7), max: 2.7,
+      r: rand(3, 9),
+      c: stones[i % 4],
+      land: true
     });
   }
 }
@@ -926,7 +942,9 @@ function updateBoss(dt){
   } else if (b.state === 'dying'){
     // 视野立刻开始恢复
     g.vignette = Math.max(0, g.vignette - dt * 1.8);
-    if (b.t > 2.0){
+    // 本体快速碎掉淡出（0.2 秒）
+    b.alpha = Math.max(0, b.alpha - dt * 5);
+    if (b.t > 2.9){
       g.boss = null;
       g.bossCleared = true;
       g.bombs.length = 0;
@@ -976,7 +994,7 @@ function drawRoar(b){
 }
 
 function drawBossP1(b, jit){
-  const topY = -24, botY = groundY - 42;
+  const topY = -24, botY = groundY + 2;
   ctx.save();
   ctx.translate(jit, 0);
 
