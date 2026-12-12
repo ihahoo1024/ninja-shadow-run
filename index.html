@@ -301,8 +301,21 @@ const Sound = {
   sfxRoar(){
     const ac = this.ac; if (!ac || this.muted) return;
     const t = ac.currentTime;
-    this.blip(68, t, 0.95, 'sawtooth', 0.26, 40);
-    this.blip(104, t + 0.06, 0.8, 'square', 0.11, 52);
+    this.blip(58, t, 1.15, 'sawtooth', 0.34, 32);
+    this.blip(96, t + 0.05, 1.0, 'square', 0.15, 44);
+    this.blip(150, t + 0.12, 0.7, 'sawtooth', 0.09, 70);
+    if (this.noise){
+      const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
+      s.buffer = this.noise;
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(900, t);
+      f.frequency.exponentialRampToValueAtTime(220, t + 0.9);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.30, t + 0.12);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
+      s.connect(f); f.connect(g); g.connect(this.master);
+      s.start(t); s.stop(t + 1.05);
+    }
   },
   sfxSlide(){
     const ac = this.ac; if (!ac || this.muted || !this.noise) return;
@@ -751,7 +764,7 @@ function startBoss(){
   const g = game;
   g.boss = {
     hp: BOSS_MAX_HP, maxHp: BOSS_MAX_HP, phase: 1, state: 'intro', t: 0,
-    hurt: 0, alpha: 0,
+    hurt: 0, alpha: 0, roar: 1.6,
     handOn: false, handX: 0, handW: 74, handH: 60, handTimer: 3.4,
     bombTimer: 1.0,
     x: 0, legSpan: 0, bodyH: 0, chargeTimer: 0, chargeDir: -1, chargeSpeed: 0, restX: 0
@@ -797,6 +810,7 @@ function enterPhase2(){
   b.restX = W + b.legSpan + 40;
   b.x = b.restX;
   b.handOn = false;
+  b.roar = 1.8;
   g.obs.length = 0;
   g.coins.length = 0;
   g.shake = 1;
@@ -807,6 +821,9 @@ function enterPhase2(){
 function bossDie(){
   const g = game, b = g.boss;
   b.state = 'dying'; b.t = 0;
+  b.alpha = 0;              // 本体瞬间消失，只留碎石
+  b.handOn = false;
+  b.roar = 0;
   g.shake = 1;
   Sound.sfxBoom();
   for (let i = 0; i < 70; i++){
@@ -824,7 +841,8 @@ function updateBoss(dt){
   if (!b) return;
   b.t += dt;
   if (b.hurt > 0) b.hurt = Math.max(0, b.hurt - dt);
-  if (b.alpha < 1) b.alpha = Math.min(1, b.alpha + dt * 1.5);
+  if (b.roar > 0) b.roar = Math.max(0, b.roar - dt);
+  if (b.alpha < 1 && b.state !== 'dying') b.alpha = Math.min(1, b.alpha + dt * 1.5);
 
   const dx = g.speed * dt;
 
@@ -906,7 +924,9 @@ function updateBoss(dt){
     }
 
   } else if (b.state === 'dying'){
-    if (b.t > 2.4){
+    // 视野立刻开始恢复
+    g.vignette = Math.max(0, g.vignette - dt * 1.8);
+    if (b.t > 2.0){
       g.boss = null;
       g.bossCleared = true;
       g.bombs.length = 0;
@@ -932,16 +952,47 @@ function drawBoss(){
   else drawBossP2(b, jit);
   ctx.restore();
   if (b.handOn) drawBossHand(b);
+  drawRoar(b);
+}
+
+// 大吼：一圈圈向外扩散的冲击波
+function drawRoar(b){
+  if (!b.roar || b.roar <= 0) return;
+  const total = b.phase === 2 ? 1.8 : 1.6;
+  const k = clamp(1 - b.roar / total, 0, 1);
+  // 二阶段时 BOSS 可能还在画面外，把波心夹到屏幕内，保证看得见
+  const cx = b.phase === 1 ? W / 2 : clamp(b.x, W * 0.12, W * 0.88);
+  const cy = b.phase === 1 ? groundY * 0.42 : groundY - b.bodyH * 0.55;
+  const maxR = Math.max(W, H) * 1.05;
+  for (let i = 0; i < 3; i++){
+    const p2 = clamp(k * 1.15 - i * 0.16, 0, 1);
+    if (p2 <= 0) continue;
+    ctx.globalAlpha = (1 - p2) * 0.75;
+    ctx.strokeStyle = '#ffe0c4';
+    ctx.lineWidth = 9 - i * 2.5;
+    ctx.beginPath(); ctx.arc(cx, cy, maxR * p2, 0, 6.2832); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawBossP1(b, jit){
   const topY = -24, botY = groundY - 42;
   ctx.save();
   ctx.translate(jit, 0);
+
+  // 不透明暗幕：把背景（山、松树、竹竿等）完全盖住
+  const curtain = ctx.createLinearGradient(0, 0, 0, botY);
+  curtain.addColorStop(0, '#05050a');
+  curtain.addColorStop(0.5, '#0d0d15');
+  curtain.addColorStop(1, '#16161f');
+  ctx.fillStyle = curtain;
+  ctx.fillRect(-80, -12, W + 160, botY + 12);
+
+  // 山神本体
   const grd = ctx.createLinearGradient(0, topY, 0, botY);
-  grd.addColorStop(0, '#1b1b22');
-  grd.addColorStop(0.45, '#33333d');
-  grd.addColorStop(1, '#17171d');
+  grd.addColorStop(0, '#2a2a34');
+  grd.addColorStop(0.45, '#43434f');
+  grd.addColorStop(1, '#1d1d26');
   ctx.fillStyle = grd;
   ctx.beginPath();
   ctx.moveTo(-60, botY);
@@ -954,6 +1005,10 @@ function drawBossP1(b, jit){
   ctx.lineTo(W + 60, topY + 130);
   ctx.lineTo(W + 60, botY);
   ctx.closePath(); ctx.fill();
+
+  // 下沿亮边
+  ctx.strokeStyle = 'rgba(150,150,175,0.30)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-80, botY); ctx.lineTo(W + 80, botY); ctx.stroke();
 
   // 岩纹
   ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 2;
