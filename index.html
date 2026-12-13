@@ -478,7 +478,7 @@ function newGame(){
     player: { x: 0, y: 0, vy: 0, w: 28, h: STAND_H, onGround: true, jumps: 0, anim: 0,
               slide: 0, slideHeld: 0, slideKey: false },
     obs: [], coins: [], parts: [], lines: [], weather: [], bombs: [],
-    boss: null, bossCleared: false, vignette: 0, voidT: 0, voidCd: 0, won: false, goal: null,
+    boss: null, bossCleared: false, vignette: 0, voidT: 0, voidCd: 0, won: false, goal: null, hudSpeed: 32,
     nextObs: 1.1, nextCoin: 1.8
   };
   try { game.best = parseInt(localStorage.getItem('ninja_best') || '0', 10) || 0; } catch(e){}
@@ -768,6 +768,7 @@ function update(dt){
 
   // 难度曲线（BOSS 战固定速度）
   if (!g.boss) g.speed = 320;   // 全程恒定 32 速（HUD 32）
+  g.hudSpeed = Math.round(g.speed / 10);   // 死亡/通关减速时读数不再往下掉
   g.dist += g.speed * dt;
   g.score = Math.floor(g.dist / 12) + g.bonus;
 
@@ -2412,7 +2413,9 @@ function drawHUD(){
   ctx.font = '600 12px -apple-system,"PingFang SC",Arial';
   const nextIn = Math.max(0, STAGE_SECONDS - (g.runTime % STAGE_SECONDS));
   const tail = g.goal ? '· 终点就在前方' : ('· ' + Math.ceil(nextIn) + 's 后换景');
-  ctx.fillText(Math.round(g.speed / 10) + ' 速 ' + tail, W - 18, 36);
+  const hudTxt = (g.hudSpeed != null ? g.hudSpeed : Math.round(g.speed / 10)) + ' 速 ' + tail;
+  window.__hudText = hudTxt;                      // 调试用：读出真正画上去的文字
+  ctx.fillText(hudTxt, W - 18, 36);
   ctx.textAlign = 'left';
 }
 
