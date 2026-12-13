@@ -1195,19 +1195,15 @@ function updateBoss(dt){
       f.x = p.x + p.w / 2;
       if (!f.fall){
         f.warn -= dt;
-        const k = clamp(1 - f.warn / 0.9, 0, 1);        // 蓄力进度 0 -> 1
-        f.charge = k;
-        // 向上蓄力：拳头被越拉越高，抖得越来越凶
-        f.y = 54 - 46 * k + Math.sin(game.t * (28 + 52 * k)) * (1.4 + 6 * k);
-        // 石屑被吸上去
-        if (Math.random() < 0.6){
-          const a = Math.random() * 6.2832, rr = 56 + Math.random() * 36;
-          g.parts.push({ x: f.x + Math.cos(a) * rr, y: f.y + Math.sin(a) * rr + 34,
-            vx: -Math.cos(a) * 220, vy: -Math.sin(a) * 220 - 90,
-            life: .34, max: .34, r: rand(1, 2.6), c: Math.random() < .5 ? '#8c90a8' : '#5c6074' });
+        // 悬停阶段：完全静止
+        f.y = 46;
+        // 只剩最后 0.34 秒：猛地往上拉一大截（蓄力）
+        if (f.warn <= 0.34){
+          const k = clamp((0.34 - f.warn) / 0.34, 0, 1);
+          f.y = 46 - 96 * k * k;          // 46 -> -50，越来越快地被拽上去
         }
         if (!f.warnSfx && f.warn <= 0.45){ f.warnSfx = true; Sound.sfxSkyWarn(); }
-        if (f.warn <= 0){ f.fall = true; f.vy = 330; Sound.sfxDrop(); }
+        if (f.warn <= 0){ f.fall = true; f.vy = 240; Sound.sfxDrop(); }
       } else {
         f.vy += 3600 * dt;
         f.y += f.vy * dt;
@@ -2780,28 +2776,6 @@ function drawSkyFist(){
 
   // 石拳
   const r = 30;
-  // 蓄力光晕（越接近降落越亮越大）
-  if (!f.fall){
-    const kc = f.charge || 0;
-    const ar = 46 + 26 * kc + Math.sin(game.t * (16 + 30 * kc)) * 3;
-    const aura = ctx.createRadialGradient(f.x, f.y, 8, f.x, f.y, ar);
-    aura.addColorStop(0, 'rgba(255,128,72,' + (0.26 + 0.30 * kc).toFixed(3) + ')');
-    aura.addColorStop(0.6, 'rgba(255,84,52,' + (0.11 + 0.15 * kc).toFixed(3) + ')');
-    aura.addColorStop(1, 'rgba(255,84,52,0)');
-    ctx.fillStyle = aura;
-    ctx.beginPath(); ctx.arc(f.x, f.y, ar, 0, 6.2832); ctx.fill();
-    // 向内收束的能量环
-    ctx.strokeStyle = 'rgba(255,158,118,' + (0.30 + 0.42 * kc).toFixed(3) + ')';
-    ctx.lineWidth = 2.2;
-    const rr = 36 + 22 * (1 - (game.t * (1.4 + 1.8 * kc)) % 1);
-    ctx.beginPath(); ctx.arc(f.x, f.y, rr, 0, 6.2832); ctx.stroke();
-  }
-
-  // 蓄力时整体放大
-  const sc = 1 + 0.18 * (f.fall ? 0 : (f.charge || 0));
-  ctx.save();
-  ctx.translate(f.x, f.y); ctx.scale(sc, sc); ctx.translate(-f.x, -f.y);
-
   // 小臂
   const armG = ctx.createLinearGradient(f.x - 20, 0, f.x + 20, 0);
   armG.addColorStop(0, '#3a3b4a');
@@ -2835,7 +2809,6 @@ function drawSkyFist(){
   // 高光
   ctx.fillStyle = 'rgba(255,255,255,0.18)';
   ctx.beginPath(); ctx.ellipse(f.x - 10, f.y - 12, 10, 6, -0.5, 0, 6.2832); ctx.fill();
-  ctx.restore();
 }
 
 function render(){
