@@ -318,30 +318,58 @@ const Sound = {
   sfxDie(){
     const ac = this.ac; if (!ac || this.muted) return;
     const t = ac.currentTime;
-    this.blip(392.00, t,        0.24, 'square',   0.13, 330);
-    this.blip(311.13, t + 0.21, 0.28, 'square',   0.13, 262);
-    this.blip(233.08, t + 0.46, 0.55, 'sawtooth', 0.15, 110);
-    this.blip(98,     t + 0.46, 0.80, 'sine',     0.16,  52);
+    // 下行四音（G-F-Eb-Bb），每音拖长、带滑音
+    this.blip(392.00, t,         0.42, 'square',   0.12, 372);
+    this.blip(349.23, t + 0.34,  0.44, 'square',   0.12, 330);
+    this.blip(311.13, t + 0.70,  0.50, 'square',   0.12, 292);
+    this.blip(233.08, t + 1.10,  1.00, 'sawtooth', 0.14, 168);
+    // 低频闷响 + 下潜长音
+    this.blip(110.00, t + 1.10,  1.60, 'sine',     0.17,  48);
+    this.blip(73.42,  t + 1.30,  1.90, 'triangle', 0.10,  36);
+    // 收尾的颤音
+    this.blip(155.56, t + 1.72,  0.26, 'square',   0.06, 146);
+    this.blip(146.83, t + 2.00,  0.30, 'square',   0.06, 138);
+    this.blip(138.59, t + 2.30,  0.34, 'square',   0.06, 130);
+    if (this.noise){
+      const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
+      s.buffer = this.noise;
+      f.type = 'lowpass'; f.frequency.setValueAtTime(900, t + 1.05);
+      g.gain.setValueAtTime(0.0001, t + 1.05);
+      g.gain.exponentialRampToValueAtTime(0.07, t + 1.25);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 2.9);
+      s.connect(f); f.connect(g); g.connect(this.master);
+      s.start(t + 1.05); s.stop(t + 3.0);
+    }
   },
   sfxWin(){
     const ac = this.ac; if (!ac || this.muted) return;
     const t = ac.currentTime;
-    const ns = [523.25, 659.25, 783.99, 1046.50];
-    ns.forEach((f, i) => {
-      this.blip(f,     t + i * 0.13, 0.36, 'triangle', 0.16);
-      this.blip(f * 2, t + i * 0.13, 0.22, 'sine',     0.05);
+    // 上行号角：C5 E5 G5 C6，逐级加长
+    const ns = [[523.25, 0.0, 0.26], [659.25, 0.16, 0.26], [783.99, 0.32, 0.30], [1046.50, 0.50, 0.55]];
+    ns.forEach(([f, d, dur]) => {
+      this.blip(f,       t + d, dur,        'triangle', 0.15);
+      this.blip(f * 2,   t + d, dur * 0.7,  'sine',     0.05);
     });
-    this.blip(1046.50, t + 0.54, 1.20, 'triangle', 0.15);
-    this.blip(1318.51, t + 0.54, 1.20, 'sine',     0.09);
+    // 大三和弦长音（持续 2 秒）
+    [1046.50, 1318.51, 1567.98].forEach((f, i) => {
+      this.blip(f,     t + 1.05, 2.30, 'triangle', 0.11);
+      this.blip(f / 2, t + 1.05, 2.30, 'sine',     0.08);
+    });
+    // 高音闪光
+    this.blip(2093.00, t + 1.30, 0.55, 'sine', 0.06);
+    this.blip(2637.02, t + 1.55, 0.50, 'sine', 0.05);
+    this.blip(3135.96, t + 1.80, 0.55, 'sine', 0.04);
+    // 结尾上扬
+    this.blip(1567.98, t + 3.05, 0.90, 'triangle', 0.10, 2093.00);
     if (this.noise){
       const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
       s.buffer = this.noise;
-      f.type = 'highpass'; f.frequency.setValueAtTime(3000, t + 0.5);
-      g.gain.setValueAtTime(0.0001, t + 0.5);
-      g.gain.exponentialRampToValueAtTime(0.10, t + 0.62);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.7);
+      f.type = 'highpass'; f.frequency.setValueAtTime(2600, t + 0.95);
+      g.gain.setValueAtTime(0.0001, t + 0.95);
+      g.gain.exponentialRampToValueAtTime(0.11, t + 1.08);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 3.3);
       s.connect(f); f.connect(g); g.connect(this.master);
-      s.start(t + 0.5); s.stop(t + 1.8);
+      s.start(t + 0.95); s.stop(t + 3.4);
     }
   },
   sfxGoal(){
@@ -507,7 +535,7 @@ function endSlide(){
   p.h = STAND_H; p.y = groundY - STAND_H;
 }
 function startSlide(){
-  if (!game || game.dead) return;
+  if (!game || game.dead || game.won) return;
   const p = game.player;
   if (p.slide > 0) return;
   if (!p.onGround){
@@ -2618,7 +2646,7 @@ try {
   function unlockAudio(){
     Sound.init();
     Sound.resume();
-    if (!Sound.timer) Sound.startMusic(game ? game.stage : 0);
+    if (!Sound.timer && game && game.started && !game.dead && !game.won) Sound.startMusic(game.stage);
   }
   ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function(ev){
     document.addEventListener(ev, unlockAudio, { passive: true });
