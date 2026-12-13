@@ -14,19 +14,19 @@
   canvas{display:block;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.65),0 0 0 1px #1e2433;
     cursor:pointer;touch-action:none}
   #stage{position:relative;line-height:0}
-  #mute{position:absolute;right:10px;bottom:10px;width:36px;height:36px;border-radius:50%;
-    border:1px solid rgba(255,255,255,.18);background:rgba(10,14,22,.55);color:#cfd9ea;
-    font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  #mute{position:absolute;right:12px;bottom:12px;width:52px;height:52px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.22);background:rgba(10,14,22,.58);color:#cfd9ea;
+    font-size:22px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;
     -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);padding:0}
   #mute.off{color:#5d6a85;opacity:.6}
-  #void{position:absolute;right:56px;bottom:10px;width:36px;height:36px;border-radius:50%;
+  #void{position:absolute;right:74px;bottom:12px;width:52px;height:52px;border-radius:50%;
     border:1px solid rgba(170,150,255,.45);background:rgba(24,18,44,.62);color:#b9a6ff;
     display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;
     -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);overflow:hidden}
-  #void svg{width:21px;height:21px;display:block}
+  #void svg{width:29px;height:29px;display:block}
   #void.cooling{color:#5d6a85;border-color:rgba(120,120,140,.35);background:rgba(14,14,20,.62)}
   #void .cd{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-    font-size:13px;font-weight:700;color:#e8ecf5}
+    font-size:19px;font-weight:700;color:#e8ecf5}
   #void.active{color:#d9ccff;border-color:rgba(200,180,255,.9);box-shadow:0 0 14px rgba(150,120,255,.65)}
   #tip{font-size:12px;color:#5d6a85;letter-spacing:.06em;text-align:center;padding:0 12px}
   @media (max-width:560px){#tip{font-size:11px}}
@@ -1289,23 +1289,23 @@ function drawBossP2(b, jit){
 function drawBossHUD(){
   const b = game.boss;
   if (!b) return;
-  const bw = Math.min(W * 0.56, 480);
-  const bx = (W - bw) / 2 + 22;
-  const by = 12, bh = 22;
+  const bw = Math.min(W * 0.72, 640);
+  const bx = (W - bw) / 2 + 24;
+  const by = 11, bh = 27;
 
   // 头像
-  const ax = bx - 30, ay = by + bh / 2, ar = 19;
+  const ax = bx - 33, ay = by + bh / 2, ar = 22;
   ctx.save();
   ctx.fillStyle = 'rgba(8,10,16,0.75)';
   ctx.beginPath(); ctx.arc(ax, ay, ar + 2, 0, 6.2832); ctx.fill();
   ctx.fillStyle = b.phase === 2 ? '#5a3a3a' : '#4a4a56';
   ctx.beginPath(); ctx.arc(ax, ay, ar, 0, 6.2832); ctx.fill();
   ctx.fillStyle = b.hurt > 0 ? '#fff2a8' : '#ff5a3c';
-  ctx.beginPath(); ctx.arc(ax - 6.5, ay - 2, 3.3, 0, 6.2832); ctx.fill();
-  ctx.beginPath(); ctx.arc(ax + 6.5, ay - 2, 3.3, 0, 6.2832); ctx.fill();
+  ctx.beginPath(); ctx.arc(ax - 7.5, ay - 2.5, 3.8, 0, 6.2832); ctx.fill();
+  ctx.beginPath(); ctx.arc(ax + 7.5, ay - 2.5, 3.8, 0, 6.2832); ctx.fill();
   ctx.fillStyle = '#2a2a33';
   ctx.beginPath();
-  ctx.moveTo(ax - 9, ay + 6); ctx.lineTo(ax + 9, ay + 6); ctx.lineTo(ax, ay + 13);
+  ctx.moveTo(ax - 10, ay + 7); ctx.lineTo(ax + 10, ay + 7); ctx.lineTo(ax, ay + 15);
   ctx.closePath(); ctx.fill();
   ctx.restore();
 
@@ -1331,9 +1331,9 @@ function drawBossHUD(){
 
   // 名字
   ctx.fillStyle = 'rgba(232,236,245,0.9)';
-  ctx.font = '700 13px -apple-system,"PingFang SC",Arial';
+  ctx.font = '700 14px -apple-system,"PingFang SC",Arial';
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  ctx.fillText('山神', ax + ar + 7, by + 1);
+  ctx.fillText('山神', ax + ar + 8, by + 2);
 }
 
 function drawBombs(){
