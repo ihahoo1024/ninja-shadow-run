@@ -235,7 +235,10 @@ const Sound = {
   resume(){ if (this.ac && this.ac.state === 'suspended') this.ac.resume(); },
   toggle(){
     this.muted = !this.muted;
-    if (this.master) this.master.gain.value = this.muted ? 0 : VOL;
+    if (this.master){
+      try { this.master.gain.cancelScheduledValues(this.ac.currentTime); } catch(e){}
+      this.master.gain.value = this.muted ? 0 : VOL;
+    }
     return this.muted;
   },
   blip(freq, t, dur, type, vol, glide){
@@ -294,6 +297,20 @@ const Sound = {
     }
   },
   setTheme(i){ this.theme = i % MUSIC.length; },
+  // 换世界时把音乐音量顶上去一会儿
+  boostMusic(mult, hold){
+    if (!this.ac || !this.master || this.muted) return;
+    const t = this.ac.currentTime, g = this.master.gain;
+    const peak = Math.min(1, VOL * (mult || 1.8));
+    const h = hold || 2.2;
+    try {
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(Math.max(0.0001, g.value), t);
+      g.linearRampToValueAtTime(peak, t + 0.4);
+      g.setValueAtTime(peak, t + h);
+      g.linearRampToValueAtTime(VOL, t + h + 1.3);
+    } catch(e){}
+  },
   stopMusic(){ if (this.timer){ clearInterval(this.timer); this.timer = null; } },
   sfxJump(){ if (this.ac && !this.muted){ this.blip(520, this.ac.currentTime, 0.10, 'square', 0.09, 900); } },
   sfxCoin(){ if (!this.ac || this.muted) return; const t = this.ac.currentTime;
@@ -650,6 +667,7 @@ function update(dt){
       g.stageFlash = 1;
       g.speed += 12 * SC;
       Sound.setTheme(idx);
+      Sound.boostMusic(1.9, 2.4);
     }
   }
 
@@ -838,7 +856,7 @@ function die(){
 
 
 /* ================= BOSS · 山神 ================= */
-const BOSS_MAX_HP = 100;
+const BOSS_MAX_HP = 160;
 const BOSS_BOMB_DMG = 14;
 const BOSS_TRACK = [7, 8];
 
@@ -1043,6 +1061,7 @@ function updateBoss(dt){
       g.banner = 2.4;
       g.stageFlash = 1;
       Sound.setTheme(1);
+      Sound.boostMusic(1.9, 2.4);
     }
   }
 }
