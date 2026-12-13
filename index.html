@@ -892,13 +892,26 @@ function updateBoss(dt){
   } else if (b.state === 'idle'){
     if (!g.bombs.length && (b.bombTimer -= dt) <= 0){ spawnBomb(); b.bombTimer = rand(1.6, 2.4); }
     if (b.handOn){
-      b.handX -= g.speed * 1.95 * dt;
+      b.handX += (b.handDir || -1) * g.speed * 1.95 * dt;
       const hb = { x: b.handX - b.handW * 0.33, y: groundY - b.handH * 0.62,
                    w: b.handW * 0.66, h: b.handH * 0.62 };
       if (hit(phb, hb)) die();
-      if (b.handX < -100) b.handOn = false;
+      if (b.handDir < 0 && b.handX < -110){
+        // 冲到头：有概率折返再来一次
+        if (!b.handBounced && Math.random() < 0.45){
+          b.handBounced = true;
+          b.handDir = 1;
+          g.shake = 0.7;
+          Sound.sfxRoar();
+        } else {
+          b.handOn = false;
+        }
+      } else if (b.handDir > 0 && b.handX > W + 140){
+        b.handOn = false;
+      }
     } else if ((b.handTimer -= dt) <= 0){
       b.handOn = true; b.handX = W + 70;
+      b.handDir = -1; b.handBounced = false;
       b.handTimer = rand(3.0, 4.2);
       Sound.sfxRoar();
     }
@@ -998,19 +1011,19 @@ function drawBossP1(b, jit){
   ctx.save();
   ctx.translate(jit, 0);
 
-  // 不透明暗幕：把背景（山、松树、竹竿等）完全盖住
-  const curtain = ctx.createLinearGradient(0, 0, 0, botY);
-  curtain.addColorStop(0, '#05050a');
-  curtain.addColorStop(0.5, '#0d0d15');
-  curtain.addColorStop(1, '#16161f');
-  ctx.fillStyle = curtain;
+  // 石色底：整块都是石头，不是黑幕
+  const base = ctx.createLinearGradient(0, 0, 0, botY);
+  base.addColorStop(0, '#24242e');
+  base.addColorStop(0.45, '#2e2e3a');
+  base.addColorStop(1, '#3a3a48');
+  ctx.fillStyle = base;
   ctx.fillRect(-80, -12, W + 160, botY + 12);
 
-  // 山神本体
+  // 山神本体（比底色更亮，靠明暗分层而不是黑）
   const grd = ctx.createLinearGradient(0, topY, 0, botY);
-  grd.addColorStop(0, '#2a2a34');
-  grd.addColorStop(0.45, '#43434f');
-  grd.addColorStop(1, '#1d1d26');
+  grd.addColorStop(0, '#3e3e4c');
+  grd.addColorStop(0.45, '#565666');
+  grd.addColorStop(1, '#2b2b36');
   ctx.fillStyle = grd;
   ctx.beginPath();
   ctx.moveTo(-60, botY);
@@ -1066,6 +1079,9 @@ function drawBossHand(b){
   const left = cx - w / 2, right = cx + w / 2;
   const r = Math.min(16, w * 0.22);
   ctx.save();
+  if (b.handDir > 0){                 // 折返时左右翻转
+    ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.translate(-cx, 0);
+  }
 
   // 速度残影
   for (let i = 3; i >= 1; i--){
@@ -1198,22 +1214,22 @@ function drawBossHUD(){
   const b = game.boss;
   if (!b) return;
   const bw = Math.min(W * 0.56, 480);
-  const bx = (W - bw) / 2 + 20;
-  const by = 14, bh = 13;
+  const bx = (W - bw) / 2 + 22;
+  const by = 12, bh = 22;
 
   // 头像
-  const ax = bx - 26, ay = by + bh / 2, ar = 15;
+  const ax = bx - 30, ay = by + bh / 2, ar = 19;
   ctx.save();
   ctx.fillStyle = 'rgba(8,10,16,0.75)';
   ctx.beginPath(); ctx.arc(ax, ay, ar + 2, 0, 6.2832); ctx.fill();
   ctx.fillStyle = b.phase === 2 ? '#5a3a3a' : '#4a4a56';
   ctx.beginPath(); ctx.arc(ax, ay, ar, 0, 6.2832); ctx.fill();
   ctx.fillStyle = b.hurt > 0 ? '#fff2a8' : '#ff5a3c';
-  ctx.beginPath(); ctx.arc(ax - 5, ay - 1, 2.6, 0, 6.2832); ctx.fill();
-  ctx.beginPath(); ctx.arc(ax + 5, ay - 1, 2.6, 0, 6.2832); ctx.fill();
+  ctx.beginPath(); ctx.arc(ax - 6.5, ay - 2, 3.3, 0, 6.2832); ctx.fill();
+  ctx.beginPath(); ctx.arc(ax + 6.5, ay - 2, 3.3, 0, 6.2832); ctx.fill();
   ctx.fillStyle = '#2a2a33';
   ctx.beginPath();
-  ctx.moveTo(ax - 7, ay + 5); ctx.lineTo(ax + 7, ay + 5); ctx.lineTo(ax, ay + 10);
+  ctx.moveTo(ax - 9, ay + 6); ctx.lineTo(ax + 9, ay + 6); ctx.lineTo(ax, ay + 13);
   ctx.closePath(); ctx.fill();
   ctx.restore();
 
@@ -1239,9 +1255,9 @@ function drawBossHUD(){
 
   // 名字
   ctx.fillStyle = 'rgba(232,236,245,0.9)';
-  ctx.font = '700 11px -apple-system,"PingFang SC",Arial';
+  ctx.font = '700 13px -apple-system,"PingFang SC",Arial';
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  ctx.fillText('山神', ax + ar + 6, by - 1);
+  ctx.fillText('山神', ax + ar + 7, by + 1);
 }
 
 function drawBombs(){
