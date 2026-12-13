@@ -19,6 +19,15 @@
     font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;
     -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);padding:0}
   #mute.off{color:#5d6a85;opacity:.6}
+  #void{position:absolute;right:56px;bottom:10px;width:36px;height:36px;border-radius:50%;
+    border:1px solid rgba(170,150,255,.45);background:rgba(24,18,44,.62);color:#b9a6ff;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);overflow:hidden}
+  #void svg{width:21px;height:21px;display:block}
+  #void.cooling{color:#5d6a85;border-color:rgba(120,120,140,.35);background:rgba(14,14,20,.62)}
+  #void .cd{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:13px;font-weight:700;color:#e8ecf5}
+  #void.active{color:#d9ccff;border-color:rgba(200,180,255,.9);box-shadow:0 0 14px rgba(150,120,255,.65)}
   #tip{font-size:12px;color:#5d6a85;letter-spacing:.06em;text-align:center;padding:0 12px}
   @media (max-width:560px){#tip{font-size:11px}}
 </style>
@@ -28,6 +37,14 @@
   <div id="stage">
     <canvas id="game"></canvas>
     <button id="mute" aria-label="音乐开关">♪</button>
+    <button id="void" aria-label="穿越">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2.4"/>
+        <path d="M15.6 12H8.4M11.2 9.2 8.4 12l2.8 2.8" fill="none" stroke="currentColor"
+              stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="cd" id="voidCd"></span>
+    </button>
   </div>
   <div id="tip">右半边屏幕 = 跳跃 · 左半边屏幕 = 滑铲 · 每 15 秒换一个世界</div>
 </div>
@@ -50,6 +67,8 @@ const STAND_H = 46, SLIDE_H = 22;      // 站立 / 滑铲时的碰撞高度
 const SLIDE_TIME = 0.34;               // 一次滑铲最短时长
 const SLIDE_MAX_HOLD = 1.2;            // 一直按住最多滑这么久
 const SNAP_SLIDE = 18;                 // 离地这么近，没落地也能接滑铲
+const VOID_TIME = 1.5;                 // 虚化持续
+const VOID_CD = 5;                     // 冷却
 const MAGNET_R = 76;        // 卷轴吸附半径
 const MAGNET_SPEED = 980;   // 吸附飞行速度
 const STAGE_SECONDS = 15;   // 每跑满 15 秒换一个世界
@@ -317,6 +336,23 @@ const Sound = {
       s.start(t); s.stop(t + 1.05);
     }
   },
+  sfxVoid(){
+    const ac = this.ac; if (!ac || this.muted) return;
+    const t = ac.currentTime;
+    this.blip(180, t, 0.35, 'sine', 0.16, 760);
+    this.blip(320, t + 0.04, 0.30, 'triangle', 0.10, 1100);
+    if (this.noise){
+      const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
+      s.buffer = this.noise;
+      f.type = 'highpass'; f.frequency.setValueAtTime(1200, t);
+      f.frequency.exponentialRampToValueAtTime(4200, t + 0.35);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.09, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+      s.connect(f); f.connect(g); g.connect(this.master);
+      s.start(t); s.stop(t + 0.42);
+    }
+  },
   sfxSlide(){
     const ac = this.ac; if (!ac || this.muted || !this.noise) return;
     const t = ac.currentTime;
@@ -364,7 +400,7 @@ function newGame(){
     player: { x: 0, y: 0, vy: 0, w: 28, h: STAND_H, onGround: true, jumps: 0, anim: 0,
               slide: 0, slideHeld: 0, slideKey: false },
     obs: [], coins: [], parts: [], lines: [], weather: [], bombs: [],
-    boss: null, bossCleared: false, vignette: 0,
+    boss: null, bossCleared: false, vignette: 0, voidT: 0, voidCd: 0,
     nextObs: 1.1, nextCoin: 1.8
   };
   try { game.best = parseInt(localStorage.getItem('ninja_best') || '0', 10) || 0; } catch(e){}
@@ -446,6 +482,8 @@ window.addEventListener('keydown', function(e){
     e.preventDefault(); jump();
   } else if (e.code === 'ArrowDown' || e.code === 'KeyS'){
     e.preventDefault(); startSlide();
+  } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyK'){
+    e.preventDefault(); useVoid();
   }
 });
 window.addEventListener('keyup', function(e){
@@ -462,6 +500,42 @@ cv.addEventListener('pointerdown', function(e){
 cv.addEventListener('pointerup', function(){ releaseSlide(); });
 cv.addEventListener('pointercancel', function(){ releaseSlide(); });
 cv.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---- 穿越 / 虚化 ---- */
+function isVoid(){ return !!(game && game.voidT > 0); }
+function useVoid(){
+  const g = game;
+  if (!g || g.dead || g.voidCd > 0) return;
+  if (!g.started){ g.started = true; Sound.startMusic(g.stage); }
+  g.voidT = VOID_TIME;
+  g.voidCd = VOID_CD;
+  Sound.sfxVoid();
+  const p = g.player;
+  for (let i = 0; i < 20; i++){
+    g.parts.push({
+      x: p.x + p.w/2 + rand(-16, 16), y: p.y + p.h/2 + rand(-22, 22),
+      vx: rand(-180, 180), vy: rand(-200, 60),
+      life: rand(.3, .7), max: .7, r: rand(1.5, 3.4),
+      c: i % 3 === 0 ? '#d9ccff' : (i % 3 === 1 ? '#9b7dff' : '#e8e2ff')
+    });
+  }
+}
+
+const voidBtn = document.getElementById('void');
+const voidCdEl = document.getElementById('voidCd');
+let lastCdShown = -1, lastActiveShown = null;
+function syncVoidBtn(){
+  if (!game || !voidBtn) return;
+  const cd = Math.ceil(game.voidCd);
+  const active = game.voidT > 0;
+  if (cd === lastCdShown && active === lastActiveShown) return;
+  lastCdShown = cd; lastActiveShown = active;
+  voidBtn.classList.toggle('cooling', cd > 0 && !active);
+  voidBtn.classList.toggle('active', active);
+  voidCdEl.textContent = (cd > 0 && !active) ? String(cd) : '';
+}
+voidBtn.addEventListener('click', function(e){ e.stopPropagation(); useVoid(); });
+voidBtn.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
 
 const muteBtn = document.getElementById('mute');
 function paintMute(){ muteBtn.textContent = Sound.muted ? '✕' : '♪'; muteBtn.classList.toggle('off', Sound.muted); }
@@ -541,6 +615,8 @@ function spawnCoins(){
 function update(dt){
   const g = game;
   g.t += dt;
+  if (g.voidT > 0) g.voidT = Math.max(0, g.voidT - dt);
+  if (g.voidCd > 0) g.voidCd = Math.max(0, g.voidCd - dt);
   if (g.flash > 0) g.flash = Math.max(0, g.flash - dt * 3);
   if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * 4);
   if (g.banner > 0) g.banner = Math.max(0, g.banner - dt);
@@ -646,7 +722,7 @@ function moveWorld(dt){
     o.x -= dx;
     if (o.x + o.w < -60){ g.obs.splice(i, 1); continue; }
     const hb = { x: p.x + 6, y: p.y + 6, w: p.w - 12, h: p.h - 8 };
-    if (hit(hb, o)) die();
+    if (hit(hb, o) && !isVoid()) die();
   }
   const pcx = p.x + p.w / 2, pcy = p.y + p.h / 2;
   for (let i = g.coins.length - 1; i >= 0; i--){
@@ -895,7 +971,7 @@ function updateBoss(dt){
       b.handX += (b.handDir || -1) * g.speed * 1.95 * dt;
       const hb = { x: b.handX - b.handW * 0.33, y: groundY - b.handH * 0.62,
                    w: b.handW * 0.66, h: b.handH * 0.62 };
-      if (hit(phb, hb)) die();
+      if (hit(phb, hb) && !isVoid()) die();
       if (b.handDir < 0 && b.handX < -110){
         // 冲到头：有概率折返再来一次
         if (!b.handBounced && Math.random() < 0.45){
@@ -940,7 +1016,7 @@ function updateBoss(dt){
     const bodyTop = groundY - b.bodyH;
     const bodyBottom = groundY - 34;    // 底部留 34px：滑铲(22)能钻过去
     const box = { x: b.x - b.legSpan, y: bodyTop, w: b.legSpan * 2, h: bodyBottom - bodyTop };
-    if (hit(phb, box)) die();
+    if (hit(phb, box) && !isVoid()) die();
     if (b.chargeDir < 0 && b.x < -b.legSpan - 70){
       b.x = -b.legSpan - 70;
       b.chargeDir = 1;                  // 在左边 -> 往右突进
@@ -1767,8 +1843,30 @@ function drawPlayer(){
   const p = game.player;
   const th = THEMES[game.stage];
   const cx = p.x + p.w / 2, by = p.y + p.h;
+  const isVoidNow = game.voidT > 0;
+
+  // 虚空光晕
+  if (isVoidNow){
+    const cyc = p.y + p.h * 0.42;
+    const gl = ctx.createRadialGradient(cx, cyc, 3, cx, cyc, 58);
+    gl.addColorStop(0, 'rgba(160,130,255,0.42)');
+    gl.addColorStop(0.55, 'rgba(120,90,255,0.16)');
+    gl.addColorStop(1, 'rgba(120,90,255,0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.arc(cx, cyc, 58, 0, 6.2832); ctx.fill();
+    // 虚线环
+    ctx.save();
+    ctx.setLineDash([5, 5]);
+    ctx.lineDashOffset = -game.t * 26;
+    ctx.strokeStyle = 'rgba(200,182,255,0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(cx, cyc, 34, 0, 6.2832); ctx.stroke();
+    ctx.restore();
+  }
+
   ctx.save();
   ctx.translate(cx, by);
+  if (isVoidNow) ctx.globalAlpha = 0.45;
   if (p.slide > 0 && !game.dead){ drawSlideBody(th); ctx.restore(); return; }
   if (game.dead){ ctx.rotate(1.15); ctx.globalAlpha = 0.9; }
 
@@ -2303,6 +2401,7 @@ function loop(ts){
   dt = Math.min(dt, 1 / 30);
   update(dt);
   render();
+  syncVoidBtn();
   requestAnimationFrame(loop);
 }
 
@@ -2336,6 +2435,7 @@ window.__step = function(dt, n){
   dt = dt || 1 / 60; n = n || 1;
   for (let i = 0; i < n; i++){ update(dt); }
   render();
+  syncVoidBtn();
   return game;
 };
 window.__themes = THEMES;
