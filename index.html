@@ -75,9 +75,9 @@ function hit(a, b){
 const GRAV = 2750;
 const JUMP1 = -900, JUMP2 = -700;
 const STAND_H = 46, SLIDE_H = 22;      // 站立 / 滑铲时的碰撞高度
-const SLIDE_TIME = 0.34;               // 一次滑铲最短时长
+const SLIDE_TIME = 0.20;               // 一次滑铲最短时长（后摇更短）
 const SLIDE_MAX_HOLD = 1.2;            // 一直按住最多滑这么久
-const SNAP_SLIDE = 18;                 // 离地这么近，没落地也能接滑铲
+const SNAP_SLIDE = 42;                 // 离地这么近，没落地也能接滑铲（减小跳跃后摇）
 const VOID_TIME = 0.55;                // 虚化持续
 const VOID_CD = 5;                     // 冷却
 const MAGNET_R = 76;        // 卷轴吸附半径
@@ -655,8 +655,14 @@ function syncVoidBtn(){
   voidBtn.classList.toggle('active', active);
   voidCdEl.textContent = (cd > 0 && !active) ? String(cd) : '';
 }
-voidBtn.addEventListener('click', function(e){ e.stopPropagation(); useVoid(); });
-voidBtn.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+let voidHoldGuard = 0;
+voidBtn.addEventListener('pointerdown', function(e){
+  e.stopPropagation(); e.preventDefault();
+  voidHoldGuard = Date.now();
+  useVoid();
+});
+voidBtn.addEventListener('touchstart', function(e){ e.stopPropagation(); }, { passive: true });
+voidBtn.addEventListener('click', function(e){ e.stopPropagation(); });   // 防止冒泡到画布
 
 /* ---- 死亡菜单：从头 or 从当前关 ---- */
 const deadMenu = document.getElementById('deadMenu');
