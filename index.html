@@ -19,14 +19,14 @@
     font-size:22px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;
     -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);padding:0}
   #mute.off{color:#5d6a85;opacity:.6}
-  #void{position:absolute;right:74px;bottom:12px;width:52px;height:52px;border-radius:50%;
+  #void{position:absolute;right:74px;bottom:12px;width:68px;height:68px;border-radius:50%;
     border:1px solid rgba(170,150,255,.45);background:rgba(24,18,44,.62);color:#b9a6ff;
     display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;
     -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);overflow:hidden}
-  #void svg{width:29px;height:29px;display:block}
+  #void svg{width:38px;height:38px;display:block}
   #void.cooling{color:#5d6a85;border-color:rgba(120,120,140,.35);background:rgba(14,14,20,.62)}
   #void .cd{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-    font-size:19px;font-weight:700;color:#e8ecf5}
+    font-size:23px;font-weight:700;color:#e8ecf5}
   #deadMenu{position:absolute;left:50%;top:58%;transform:translate(-50%,0);display:none;
     flex-direction:column;gap:9px;align-items:center;z-index:6}
   #deadMenu.show{display:flex}
@@ -641,7 +641,7 @@ const voidCdEl = document.getElementById('voidCd');
 let lastCdShown = -1, lastActiveShown = null, lastHideShown = null;
 function syncVoidBtn(){
   if (!game || !voidBtn) return;
-  const hide = game.dead || game.won;   // 结束界面隐藏技能键，别挡住提示文字
+  const hide = game.dead || game.won || !game.started;   // 标题/结算界面隐藏技能键，别挡住提示文字
   if (hide !== lastHideShown){
     lastHideShown = hide;
     voidBtn.style.opacity = hide ? '0' : '1';
