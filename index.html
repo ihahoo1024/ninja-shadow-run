@@ -472,13 +472,13 @@ let game = null;
 
 function newGame(){
   game = {
-    t: 0, dist: 0, speed: 400, score: 0, bonus: 0, runTime: 0,
+    t: 0, dist: 0, speed: 480, score: 0, bonus: 0, runTime: 0,
     best: 0, dead: false, started: false, over: 0,
     shake: 0, flash: 0, stage: 0, banner: 0, stageFlash: 0,
     player: { x: 0, y: 0, vy: 0, w: 28, h: STAND_H, onGround: true, jumps: 0, anim: 0,
               slide: 0, slideHeld: 0, slideKey: false },
     obs: [], coins: [], parts: [], lines: [], weather: [], bombs: [],
-    boss: null, bossCleared: false, vignette: 0, voidT: 0, voidCd: 0, won: false, goal: null, hudSpeed: 40,
+    boss: null, bossCleared: false, vignette: 0, voidT: 0, voidCd: 0, won: false, goal: null, hudSpeed: 48, skyFist: null,
     nextObs: 1.1, nextCoin: 1.8
   };
   try { game.best = parseInt(localStorage.getItem('ninja_best') || '0', 10) || 0; } catch(e){}
@@ -767,7 +767,7 @@ function update(dt){
   const th = THEMES[g.stage];
 
   // 难度曲线（BOSS 战固定速度）
-  if (!g.boss) g.speed = 400;   // 全程恒定 40 速（HUD 40）
+  if (!g.boss) g.speed = 480;   // 全程恒定 48 速（HUD 48）
   g.hudSpeed = Math.round(g.speed / 10);   // 死亡/通关减速时读数不再往下掉
   g.dist += g.speed * dt;
   g.score = Math.floor(g.dist / 12) + g.bonus;
@@ -981,7 +981,7 @@ function startBoss(){
   g.coins.length = 0;
   g.bombs.length = 0;
   g.vignette = 0;
-  g.speed = 400;
+  g.speed = 480;
   Sound.setTheme(BOSS_TRACK[0]);
   Sound.sfxRoar();
 }
@@ -1089,13 +1089,51 @@ function updateBoss(dt){
 
   const phb = { x: p.x + 6, y: p.y + 6, w: p.w - 12, h: p.h - 8 };
 
+  /* ---- 二阶段：天降石拳 ---- */
+  if (b.phase === 2 && b.state !== 'roar' && b.state !== 'dying'){
+    if (!g.skyFist){
+      b.skyTimer = (b.skyTimer == null ? 6.2 : b.skyTimer) - dt;
+      if (b.skyTimer <= 0){
+        g.skyFist = { x: p.x + p.w / 2, y: -90, vy: 0, warn: 0.9, fall: false };
+        b.skyTimer = rand(6.2, 8.6);        // 至少隔 6 秒
+        Sound.sfxRoar();
+      }
+    }
+    const f = g.skyFist;
+    if (f){
+      // 一直追着玩家：跳跃、滑铲都躲不掉，只有虚化能躲
+      f.x = p.x + p.w / 2;
+      if (!f.fall){
+        f.warn -= dt;
+        f.y = 64 + Math.sin(game.t * 34) * 2;      // 悬在画面上方抖动，看得见
+        if (f.warn <= 0){ f.fall = true; f.vy = 240; }
+      } else {
+        f.vy += 3600 * dt;
+        f.y += f.vy * dt;
+        const fb = { x: f.x - 25, y: f.y - 25, w: 50, h: 50 };
+        if (hit(phb, fb) && !isVoid()) die();
+        if (f.y > groundY - 14){
+          // 砸地
+          g.shake = 1.1;
+          Sound.sfxBoom();
+          for (let i = 0; i < 26; i++){
+            g.parts.push({ x: f.x + rand(-18, 18), y: groundY - rand(0, 12),
+              vx: rand(-260, 260), vy: rand(-320, -40), life: rand(.3, .7), max: .7,
+              r: rand(1.6, 3.6), c: i % 3 === 0 ? '#9aa4bb' : (i % 3 === 1 ? '#5a6172' : '#d6dbe6') });
+          }
+          g.skyFist = null;
+        }
+      }
+    }
+  }
+
   if (b.state === 'intro'){
     if (b.t > 2.2){ b.state = 'idle'; b.t = 0; }
 
   } else if (b.state === 'idle'){
     if (!g.bombs.length && (b.bombTimer -= dt) <= 0){ spawnBomb(); b.bombTimer = rand(1.6, 2.4); }
     if (b.handOn){
-      b.handX += (b.handDir || -1) * g.speed * 1.95 * dt;
+      b.handX += (b.handDir || -1) * g.speed * 2.3 * dt;
       const hb = { x: b.handX - b.handW * 0.33, y: groundY - b.handH * 0.62,
                    w: b.handW * 0.66, h: b.handH * 0.62 };
       if (hit(phb, hb) && !isVoid()) die();
@@ -1123,7 +1161,7 @@ function updateBoss(dt){
     // 从背景里跳出来，走到玩家面前
     g.vignette = Math.min(1, g.vignette + dt * 0.8);
     b.x -= 340 * SC * dt;
-    if (b.x <= W * 0.66){ b.x = W * 0.66; b.state = 'idle2'; b.t = 0; b.chargeTimer = 2.6; }
+    if (b.x <= W * 0.66){ b.x = W * 0.66; b.state = 'idle2'; b.t = 0; b.chargeTimer = 2.6; b.skyTimer = 6.2; }
 
   } else if (b.state === 'idle2'){
     if (!g.bombs.length && b.chargeTimer > 1.7 && (b.bombTimer -= dt) <= 0){ spawnBomb(); b.bombTimer = rand(1.3, 2.0); }
@@ -1156,6 +1194,7 @@ function updateBoss(dt){
     }
 
   } else if (b.state === 'dying'){
+    g.skyFist = null;                 // 死了就不再落拳
     // 视野立刻开始恢复
     g.vignette = Math.max(0, g.vignette - dt * 1.8);
     // 本体快速碎掉淡出（0.2 秒）
@@ -2581,6 +2620,86 @@ function drawGoal(){
   }
 }
 
+function drawSkyFist(){
+  const f = game.skyFist;
+  if (!f) return;
+  const gy = groundY;
+  // 落点警示
+  const pulse = 0.45 + 0.55 * Math.abs(Math.sin(game.t * 15));
+  ctx.save();
+  // 地面危险区（实心红 + 粗环）
+  ctx.fillStyle = 'rgba(255,60,44,' + (0.16 + 0.22 * pulse).toFixed(3) + ')';
+  ctx.beginPath(); ctx.ellipse(f.x, gy - 4, 34, 12, 0, 0, 6.2832); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,120,90,' + (0.65 + 0.35 * pulse).toFixed(3) + ')';
+  ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.ellipse(f.x, gy - 4, 34, 12, 0, 0, 6.2832); ctx.stroke();
+  // 外扩冲击环
+  const ringR = 34 + ((game.t * 46) % 26);
+  ctx.strokeStyle = 'rgba(255,90,70,' + (0.5 * (1 - ((game.t * 46) % 26) / 26)).toFixed(3) + ')';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(f.x, gy - 4, ringR, ringR * 0.35, 0, 0, 6.2832); ctx.stroke();
+  // 垂直光柱（粗虚线）
+  ctx.setLineDash([9, 9]);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255,110,84,' + (0.22 + 0.45 * pulse).toFixed(3) + ')';
+  ctx.beginPath(); ctx.moveTo(f.x, 0); ctx.lineTo(f.x, gy - 14); ctx.stroke();
+  ctx.setLineDash([]);
+  // 顶端下落标记
+  ctx.fillStyle = 'rgba(255,140,110,' + (0.5 + 0.5 * pulse).toFixed(3) + ')';
+  ctx.beginPath();
+  ctx.moveTo(f.x, 16); ctx.lineTo(f.x - 9, 2); ctx.lineTo(f.x + 9, 2);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  // 落点阴影（越接近落地越大越黑）
+  const k = f.fall ? Math.min(1, (f.y + 40) / (groundY + 40)) : 0.18 + 0.2 * (1 - f.warn / 0.9);
+  ctx.fillStyle = 'rgba(0,0,0,' + (0.20 + 0.34 * k).toFixed(3) + ')';
+  ctx.beginPath(); ctx.ellipse(f.x, gy - 5, 20 + 16 * k, 7 + 5 * k, 0, 0, 6.2832); ctx.fill();
+
+  // 拖影
+  const trail = ctx.createLinearGradient(f.x, f.y - 90, f.x, f.y);
+  trail.addColorStop(0, 'rgba(150,156,178,0)');
+  trail.addColorStop(1, 'rgba(160,168,190,0.30)');
+  ctx.fillStyle = trail;
+  ctx.fillRect(f.x - 15, f.y - 90, 30, 90);
+
+  // 石拳
+  const r = 30;
+  // 小臂
+  const armG = ctx.createLinearGradient(f.x - 20, 0, f.x + 20, 0);
+  armG.addColorStop(0, '#3a3b4a');
+  armG.addColorStop(0.5, '#585a6c');
+  armG.addColorStop(1, '#2a2b36');
+  ctx.fillStyle = armG;
+  ctx.fillRect(f.x - 19, f.y - 62, 38, 46);
+  // 拳头主体
+  const grd = ctx.createRadialGradient(f.x - 9, f.y - 10, 4, f.x, f.y, r);
+  grd.addColorStop(0, '#86899e');
+  grd.addColorStop(0.6, '#505264');
+  grd.addColorStop(1, '#20212c');
+  ctx.fillStyle = grd;
+  ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, 6.2832); ctx.fill();
+  // 朝下的四个指节（让它一眼像拳头）
+  for (let i = 0; i < 4; i++){
+    const bx = f.x - 19 + i * 12.7;
+    const kg = ctx.createRadialGradient(bx - 2, f.y + 15, 2, bx, f.y + 19, 9);
+    kg.addColorStop(0, '#9aa0b6');
+    kg.addColorStop(1, '#4a4c5c');
+    ctx.fillStyle = kg;
+    ctx.beginPath(); ctx.arc(bx, f.y + 19, 8.4, 0, 6.2832); ctx.fill();
+  }
+  // 指缝暗线
+  ctx.strokeStyle = 'rgba(20,20,28,0.55)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i++){
+    const bx = f.x - 12.5 + i * 12.7;
+    ctx.beginPath(); ctx.moveTo(bx, f.y + 12); ctx.lineTo(bx, f.y + 26); ctx.stroke();
+  }
+  // 高光
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.beginPath(); ctx.ellipse(f.x - 10, f.y - 12, 10, 6, -0.5, 0, 6.2832); ctx.fill();
+}
+
 function render(){
   const g = game;
   const th = THEMES[g.stage];
@@ -2610,6 +2729,7 @@ function render(){
     ctx.fillRect(0, 0, W, H);
   }
   drawVignette();
+  drawSkyFist();   // 画在压黑之后，视野收缩时也看得见天上那只拳
   drawHUD();
   if (g.boss) drawBossHUD();
   drawBanner();
