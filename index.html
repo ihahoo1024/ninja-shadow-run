@@ -632,7 +632,17 @@ function spawnCoins(){
 function update(dt){
   const g = game;
   g.t += dt;
-  if (g.voidT > 0) g.voidT = Math.max(0, g.voidT - dt);
+  if (g.voidT > 0){
+    g.voidT = Math.max(0, g.voidT - dt);
+    if (!g.dead && Math.random() < 0.6){
+      const pp = g.player;
+      g.parts.push({
+        x: pp.x + pp.w/2 + rand(-11, 11), y: pp.y + rand(3, pp.h),
+        vx: rand(-45, 12), vy: rand(-80, -12),
+        life: .45, max: .45, r: rand(1, 2.3), c: Math.random() < .5 ? '#b9a6ff' : '#7d5cff'
+      });
+    }
+  }
   if (g.voidCd > 0) g.voidCd = Math.max(0, g.voidCd - dt);
   if (g.flash > 0) g.flash = Math.max(0, g.flash - dt * 3);
   if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * 4);
@@ -1883,9 +1893,11 @@ function drawPlayer(){
     ctx.restore();
   }
 
+  // 虚空状态：本体整体消失，只留光晕标记位置
+  if (isVoidNow) return;
+
   ctx.save();
   ctx.translate(cx, by);
-  if (isVoidNow) ctx.globalAlpha = 0.45;
   if (p.slide > 0 && !game.dead){ drawSlideBody(th); ctx.restore(); return; }
   if (game.dead){ ctx.rotate(1.15); ctx.globalAlpha = 0.9; }
 
