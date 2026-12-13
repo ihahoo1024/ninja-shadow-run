@@ -472,13 +472,13 @@ let game = null;
 
 function newGame(){
   game = {
-    t: 0, dist: 0, speed: 320, score: 0, bonus: 0, runTime: 0,
+    t: 0, dist: 0, speed: 380, score: 0, bonus: 0, runTime: 0,
     best: 0, dead: false, started: false, over: 0,
     shake: 0, flash: 0, stage: 0, banner: 0, stageFlash: 0,
     player: { x: 0, y: 0, vy: 0, w: 28, h: STAND_H, onGround: true, jumps: 0, anim: 0,
               slide: 0, slideHeld: 0, slideKey: false },
     obs: [], coins: [], parts: [], lines: [], weather: [], bombs: [],
-    boss: null, bossCleared: false, vignette: 0, voidT: 0, voidCd: 0, won: false, goal: null, hudSpeed: 32,
+    boss: null, bossCleared: false, vignette: 0, voidT: 0, voidCd: 0, won: false, goal: null, hudSpeed: 38,
     nextObs: 1.1, nextCoin: 1.8
   };
   try { game.best = parseInt(localStorage.getItem('ninja_best') || '0', 10) || 0; } catch(e){}
@@ -767,7 +767,7 @@ function update(dt){
   const th = THEMES[g.stage];
 
   // 难度曲线（BOSS 战固定速度）
-  if (!g.boss) g.speed = 320;   // 全程恒定 32 速（HUD 32）
+  if (!g.boss) g.speed = 380;   // 全程恒定 38 速（HUD 38）
   g.hudSpeed = Math.round(g.speed / 10);   // 死亡/通关减速时读数不再往下掉
   g.dist += g.speed * dt;
   g.score = Math.floor(g.dist / 12) + g.bonus;
@@ -979,7 +979,7 @@ function startBoss(){
   g.coins.length = 0;
   g.bombs.length = 0;
   g.vignette = 0;
-  g.speed = 320;
+  g.speed = 380;
   Sound.setTheme(BOSS_TRACK[0]);
   Sound.sfxRoar();
 }
