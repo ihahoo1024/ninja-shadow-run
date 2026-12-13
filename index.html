@@ -60,7 +60,7 @@ const THEMES = [
     name: '夜山', tag: '第 1 关',
     sky: ['#101526', '#1a2036', '#242c46'],
     moon: { c: '#f7eccd', glow: '255,240,210', x: 0.78, y: 0.24, r: 0.09, alpha: 1 },
-    m1: '#151b2c', m2: '#101524', deco: 'pine', decoColor: '#0b1020',
+    m1: '#151b2c', m2: '#101524', deco: 'pine', decoColor: '#0b1020', mist: true, pagoda: true, grass: true,
     ground: ['#1d2436', '#0e1220'], groundLine: '#3a4661', lines: 'rgba(90,110,150,0.28)',
     weather: 'none', stars: true,
     rockA: '#59647f', rockB: '#2b3348', hi: 'rgba(255,255,255,0.10)',
@@ -1321,6 +1321,58 @@ function drawCloudHills(off, baseY, amp, color){
 }
 
 
+// 夜山专用：流动的雾带
+function drawMist(off){
+  const span = W + 420;
+  for (let i = 0; i < 6; i++){
+    const raw = (i * 240 + off * 1.0) % span;
+    const bx = ((raw % span) + span) % span - 210;
+    const by = groundY - 34 - (i % 3) * 30;
+    const r = 110 + (i % 2) * 40;
+    const rg = ctx.createRadialGradient(bx, by, 4, bx, by, r);
+    rg.addColorStop(0, 'rgba(150,175,215,0.16)');
+    rg.addColorStop(1, 'rgba(150,175,215,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(bx, by, r, 0, 6.2832); ctx.fill();
+  }
+}
+
+// 远处的五重塔剪影
+function drawPagoda(cx, baseY, s){
+  ctx.fillRect(cx - 11 * s, baseY - 16 * s, 22 * s, 16 * s);
+  for (let i = 0; i < 3; i++){
+    const y = baseY - 16 * s - i * 13 * s;
+    const w = (38 - i * 8) * s;
+    ctx.beginPath();
+    ctx.moveTo(cx - w / 2, y);
+    ctx.lineTo(cx + w / 2, y);
+    ctx.lineTo(cx + w / 2 - 5 * s, y - 8 * s);
+    ctx.lineTo(cx - w / 2 + 5 * s, y - 8 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.fillRect(cx - (11 - i * 2.5) * s, y - 8 * s - 9 * s, (22 - i * 5) * s, 9 * s);
+  }
+  ctx.beginPath();
+  ctx.moveTo(cx - 2 * s, baseY - 61 * s);
+  ctx.lineTo(cx, baseY - 76 * s);
+  ctx.lineTo(cx + 2 * s, baseY - 61 * s);
+  ctx.closePath(); ctx.fill();
+}
+
+// 地面草叶
+function drawGrass(off){
+  const sp = 46;
+  for (let x = -60 + off; x < W + 60; x += sp){
+    let i = Math.round((x - off) / sp) % 24; if (i < 0) i += 24;
+    const hh = 7 + (i % 4) * 3;
+    const lean = ((i % 3) - 1) * 3;
+    ctx.beginPath();
+    ctx.moveTo(x, groundY + 1);
+    ctx.quadraticCurveTo(x + lean * 0.6, groundY - hh * 0.6, x + lean, groundY - hh);
+    ctx.quadraticCurveTo(x + lean * 0.3, groundY - hh * 0.5, x + 2.5, groundY + 1);
+    ctx.closePath(); ctx.fill();
+  }
+}
+
 // 沙丘：圆滑起伏的曲线（只用整数谐波，保证视差无缝）
 function drawDunes(off, baseY, amp, color){
   ctx.fillStyle = color;
@@ -1350,19 +1402,21 @@ function drawPine(cx, base, h, w){
 }
 
 // 每关独有的中景剪影
-function drawDeco(th, off){
+function drawDeco(th, off, row){
   const kind = th.deco;
   if (!kind) return;
-  const col = th.decoColor || th.m2;
+  const isBack = row === 'back';
+  const col = isBack ? th.m2 : (th.decoColor || th.m2);
   const base = groundY - 4;
-  const maxH = groundY * 0.82;
+  const maxH = groundY * (isBack ? 0.62 : 0.82);
+  const k = isBack ? 0.72 : 1;
 
   if (kind === 'pine'){
     ctx.fillStyle = col;
-    const sp = 135;
+    const sp = isBack ? 158 : 135;
     for (let x = -280 + off; x < W + 300; x += sp){
       let i = Math.round((x - off) / sp) % 8; if (i < 0) i += 8;
-      drawPine(x, base, Math.min(maxH, 54 + (i % 3) * 20), 30 + (i % 2) * 10);
+      drawPine(x, base, Math.min(maxH, (54 + (i % 3) * 20) * k), (30 + (i % 2) * 10) * k);
     }
 
   } else if (kind === 'cactus'){
@@ -1406,10 +1460,10 @@ function drawDeco(th, off){
     }
 
   } else if (kind === 'snowpine'){
-    const sp = 135;
+    const sp = isBack ? 158 : 135;
     for (let x = -280 + off; x < W + 300; x += sp){
       let i = Math.round((x - off) / sp) % 8; if (i < 0) i += 8;
-      const hh = Math.min(maxH, 52 + (i % 3) * 18), bw = 28 + (i % 2) * 10;
+      const hh = Math.min(maxH, (52 + (i % 3) * 18) * k), bw = (28 + (i % 2) * 10) * k;
       ctx.fillStyle = col;
       drawPine(x, base, hh, bw);
       ctx.fillStyle = 'rgba(238,246,255,0.62)';
@@ -1518,6 +1572,22 @@ function drawSky(th){
   const drawHill = th.hills === 'cloud' ? drawCloudHills : (th.hills === 'dune' ? drawDunes : drawMountains);
   drawHill(-(game.dist * 0.08) % MPERIOD, groundY - H * 0.12, H * 0.34, th.m1);
   drawHill(-(game.dist * 0.16) % MPERIOD, groundY - H * 0.02, H * 0.24, th.m2);
+
+  // 远处的五重塔
+  if (th.pagoda){
+    ctx.fillStyle = th.m1;
+    const offP = -(game.dist * 0.05) % MPERIOD;
+    const psp = 540, pscale = Math.max(0.6, H / 400);
+    for (let x = -280 + offP; x < W + 320; x += psp){
+      drawPagoda(x, groundY - H * 0.12, pscale);
+    }
+  }
+
+  // 流动的雾带
+  if (th.mist) drawMist(-(game.dist * 0.2) % (W + 420));
+
+  // 后排树 + 前排树
+  if (th.deco === 'pine' || th.deco === 'snowpine') drawDeco(th, -(game.dist * 0.18) % MPERIOD, 'back');
   drawDeco(th, -(game.dist * 0.26) % MPERIOD);
 
   // 速度线
@@ -1539,6 +1609,12 @@ function drawGround(th){
   ctx.strokeStyle = th.groundLine;
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(0, groundY + 1); ctx.lineTo(W, groundY + 1); ctx.stroke();
+
+  // 地面草叶
+  if (th.grass){
+    ctx.fillStyle = 'rgba(38,52,40,0.85)';
+    drawGrass(-(game.dist) % (46 * 24));
+  }
 
   const off = -(game.dist) % 64;
   ctx.strokeStyle = th.lines;
