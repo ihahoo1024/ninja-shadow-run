@@ -846,8 +846,10 @@ function moveWorld(dt){
     if (!c.att && dist < MAGNET_R){ c.att = 1; }
     if (c.att){
       const sp = MAGNET_SPEED * (1 + Math.min(1.4, (MAGNET_R - Math.min(dist, MAGNET_R)) / 40));
-      c.x += ddx / dist * sp * dt;
-      c.y += ddy / dist * sp * dt;
+      // 步长不超过剩余距离：一步到位，不会冲过头再被拉回来（来回抖）
+      const step = Math.min(sp * dt, dist);
+      c.x += ddx / dist * step;
+      c.y += ddy / dist * step;
     } else {
       c.x -= dx;
       if (c.x < -40){ g.coins.splice(i, 1); continue; }
@@ -1073,8 +1075,9 @@ function updateBoss(dt){
     if (!bm.att && dist < MAGNET_R) bm.att = 1;      // 靠近就吸
     if (bm.att){
       const sp = MAGNET_SPEED * (1 + Math.min(1.4, (MAGNET_R - Math.min(dist, MAGNET_R)) / 40));
-      bm.x += ddx / dist * sp * dt;
-      bm.y += ddy / dist * sp * dt;
+      const step = Math.min(sp * dt, dist);   // 不冲过头
+      bm.x += ddx / dist * step;
+      bm.y += ddy / dist * step;
     } else {
       bm.x -= dx;
     }
