@@ -864,15 +864,7 @@ function moveWorld(dt){
   }
   stepParticles(dt);
 
-  // 速度线
-  if (g.speed > 300 && Math.random() < dt * 22){
-    g.lines.push({ x: W + 20, y: rand(30, groundY - 20), len: rand(30, 90), a: rand(.08, .22) });
-  }
-  for (let i = g.lines.length - 1; i >= 0; i--){
-    const l = g.lines[i];
-    l.x -= g.speed * dt * 1.7;
-    if (l.x + l.len < -10) g.lines.splice(i, 1);
-  }
+  // 速度线已去掉（恒定速度不需要风特效）
 }
 
 function stepParticles(dt){
