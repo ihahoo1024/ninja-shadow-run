@@ -1213,6 +1213,7 @@ function updateBoss(dt){
               r: rand(1.6, 3.6), c: i % 3 === 0 ? '#9aa4bb' : (i % 3 === 1 ? '#5a6172' : '#d6dbe6') });
           }
           g.skyFist = null;
+          if (b.chargeTimer < 2) b.chargeTimer = 2;   // 石拳落地后至少 2 秒才能冲刺
         }
       }
     }
