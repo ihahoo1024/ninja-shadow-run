@@ -1181,9 +1181,10 @@ function updateBoss(dt){
 
   /* ---- 二阶段：天降石拳 ---- */
   if (b.phase === 2 && b.state !== 'roar' && b.state !== 'dying'){
-    if (!g.skyFist && b.state === 'idle2'){
+    if (!g.skyFist){
+      // 计时一直走（冲刺期间也走），但只有站桩时才会真的起手
       b.skyTimer = (b.skyTimer == null ? rand(6.0, 9.5) : b.skyTimer) - dt;
-      if (b.skyTimer <= 0){
+      if (b.skyTimer <= 0 && b.state === 'idle2'){
         g.skyFist = { x: p.x + p.w / 2, y: -90, vy: 0, warn: 0.9, fall: false };
         b.skyTimer = rand(6.0, 13.0);       // 至少 6 秒，上限拉开制造随机
         Sound.sfxRoar();
