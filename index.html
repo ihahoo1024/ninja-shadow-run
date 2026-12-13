@@ -1182,10 +1182,10 @@ function updateBoss(dt){
   /* ---- 二阶段：天降石拳 ---- */
   if (b.phase === 2 && b.state !== 'roar' && b.state !== 'dying'){
     if (!g.skyFist && b.state === 'idle2'){
-      b.skyTimer = (b.skyTimer == null ? 6.2 : b.skyTimer) - dt;
+      b.skyTimer = (b.skyTimer == null ? rand(6.0, 9.5) : b.skyTimer) - dt;
       if (b.skyTimer <= 0){
         g.skyFist = { x: p.x + p.w / 2, y: -90, vy: 0, warn: 0.9, fall: false };
-        b.skyTimer = rand(6.2, 8.6);        // 至少隔 6 秒
+        b.skyTimer = rand(6.0, 13.0);       // 至少 6 秒，上限拉开制造随机
         Sound.sfxRoar();
       }
     }
@@ -1259,7 +1259,7 @@ function updateBoss(dt){
     // 从背景里跳出来，走到玩家面前
     g.vignette = Math.min(1, g.vignette + dt * 0.8);
     b.x -= 340 * SC * dt;
-    if (b.x <= W * 0.66){ b.x = W * 0.66; b.state = 'idle2'; b.t = 0; b.chargeTimer = 2.6; b.skyTimer = 6.2; }
+    if (b.x <= W * 0.66){ b.x = W * 0.66; b.state = 'idle2'; b.t = 0; b.chargeTimer = rand(1.8, 3.4); b.skyTimer = rand(6.0, 9.5); }
 
   } else if (b.state === 'idle2'){
     if (!g.bombs.length && b.chargeTimer > 1.7 && (b.bombTimer -= dt) <= 0){ spawnBomb(); b.bombTimer = rand(1.3, 2.0); }
@@ -1289,7 +1289,7 @@ function updateBoss(dt){
       Sound.sfxRoar();
     } else if (b.chargeDir > 0 && b.x >= W * 0.66){
       b.x = W * 0.66;
-      b.state = 'idle2'; b.t = 0; b.chargeTimer = rand(2.8, 3.8);
+      b.state = 'idle2'; b.t = 0; b.chargeTimer = rand(1.6, 5.2);   // 冲刺间隔也随机
     }
 
   } else if (b.state === 'dying'){
