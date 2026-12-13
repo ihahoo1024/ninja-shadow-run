@@ -2310,21 +2310,26 @@ function loop(ts){
 fit();
 newGame();
 
+// 先把渲染循环拉起来（音频出任何问题都不能影响游戏）
+requestAnimationFrame(loop);
+
 // 进游戏就开播：先把音频引擎跑起来，浏览器要求首次操作才出声，
 // 所以任何一次点击/按键都会立刻解锁声音
-Sound.init();
-Sound.startMusic(0);
-function unlockAudio(){
+try {
   Sound.init();
-  Sound.resume();
-  if (!Sound.timer) Sound.startMusic(game ? game.stage : 0);
-}
-['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function(ev){
-  document.addEventListener(ev, unlockAudio, { passive: true });
-});
-document.addEventListener('visibilitychange', function(){
-  if (!document.hidden) Sound.resume();
-});
+  Sound.startMusic(0);
+  function unlockAudio(){
+    Sound.init();
+    Sound.resume();
+    if (!Sound.timer) Sound.startMusic(game ? game.stage : 0);
+  }
+  ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function(ev){
+    document.addEventListener(ev, unlockAudio, { passive: true });
+  });
+  document.addEventListener('visibilitychange', function(){
+    if (!document.hidden) Sound.resume();
+  });
+} catch(e){}
 
 window.__game = () => game;
 window.__step = function(dt, n){
