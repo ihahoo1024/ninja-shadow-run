@@ -472,7 +472,7 @@ let game = null;
 
 function newGame(){
   game = {
-    t: 0, dist: 0, speed: 370 * SC, score: 0, bonus: 0, runTime: 0,
+    t: 0, dist: 0, speed: 320, score: 0, bonus: 0, runTime: 0,
     best: 0, dead: false, started: false, over: 0,
     shake: 0, flash: 0, stage: 0, banner: 0, stageFlash: 0,
     player: { x: 0, y: 0, vy: 0, w: 28, h: STAND_H, onGround: true, jumps: 0, anim: 0,
@@ -748,7 +748,7 @@ function update(dt){
       g.stage = idx;
       g.banner = 2.4;
       g.stageFlash = 1;
-      g.speed += 12 * SC;
+      // 换关不再提速（恒定 32 速）
       Sound.setTheme(idx);
       Sound.boostMusic(1.9, 2.4);
     }
@@ -767,7 +767,7 @@ function update(dt){
   const th = THEMES[g.stage];
 
   // 难度曲线（BOSS 战固定速度）
-  if (!g.boss) g.speed = Math.min(740 * SC, g.speed + 6.5 * SC * dt);
+  if (!g.boss) g.speed = 320;   // 全程恒定 32 速（HUD 32）
   g.dist += g.speed * dt;
   g.score = Math.floor(g.dist / 12) + g.bonus;
 
@@ -865,7 +865,7 @@ function moveWorld(dt){
   stepParticles(dt);
 
   // 速度线
-  if (g.speed > 520 && Math.random() < dt * 22){
+  if (g.speed > 300 && Math.random() < dt * 22){
     g.lines.push({ x: W + 20, y: rand(30, groundY - 20), len: rand(30, 90), a: rand(.08, .22) });
   }
   for (let i = g.lines.length - 1; i >= 0; i--){
@@ -986,7 +986,7 @@ function startBoss(){
   g.coins.length = 0;
   g.bombs.length = 0;
   g.vignette = 0;
-  g.speed = 300 * SC;
+  g.speed = 320;
   Sound.setTheme(BOSS_TRACK[0]);
   Sound.sfxRoar();
 }
@@ -1508,12 +1508,12 @@ function drawVignette(){
   const p = g.player;
   // 视野收缩成角色周围的一圈
   const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
-  const inner = H * (0.92 - 0.42 * v);          // v=1 时约 0.5H
-  const outer = inner + Math.max(70, H * 0.5);
+  const inner = H * (0.92 - 0.56 * v);          // v=1 时约 0.34H，视野更窄
+  const outer = inner + Math.max(54, H * 0.36);
   const grd = ctx.createRadialGradient(cx, cy, inner, cx, cy, outer);
   grd.addColorStop(0, 'rgba(0,0,0,0)');
-  grd.addColorStop(0.45, 'rgba(0,0,0,' + (0.45 * v).toFixed(3) + ')');
-  grd.addColorStop(1, 'rgba(0,0,0,' + (0.84 * v).toFixed(3) + ')');
+  grd.addColorStop(0.38, 'rgba(0,0,0,' + (0.52 * v).toFixed(3) + ')');
+  grd.addColorStop(1, 'rgba(0,0,0,' + (0.92 * v).toFixed(3) + ')');
   ctx.fillStyle = grd;
   ctx.fillRect(0, 0, W, H);
 }
