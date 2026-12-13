@@ -22,11 +22,18 @@
   #void{position:absolute;right:74px;bottom:12px;width:52px;height:52px;border-radius:50%;
     border:1px solid rgba(170,150,255,.45);background:rgba(24,18,44,.62);color:#b9a6ff;
     display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;
-    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);overflow:hidden;transition:opacity .25s}
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);overflow:hidden}
   #void svg{width:29px;height:29px;display:block}
   #void.cooling{color:#5d6a85;border-color:rgba(120,120,140,.35);background:rgba(14,14,20,.62)}
   #void .cd{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
     font-size:19px;font-weight:700;color:#e8ecf5}
+  #deadMenu{position:absolute;left:50%;top:58%;transform:translate(-50%,0);display:none;
+    flex-direction:column;gap:9px;align-items:center;z-index:6}
+  #deadMenu.show{display:flex}
+  #deadMenu .dbtn{min-width:158px;padding:9px 18px;border-radius:999px;font-size:13px;font-weight:700;
+    color:#eef3ff;background:rgba(22,28,42,.84);border:1px solid rgba(255,255,255,.22);
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);cursor:pointer;font-family:inherit}
+  #deadMenu .dbtn.primary{background:rgba(214,66,58,.88);border-color:rgba(255,150,140,.65)}
   #void.active{color:#d9ccff;border-color:rgba(200,180,255,.9);box-shadow:0 0 14px rgba(150,120,255,.65)}
   #tip{font-size:12px;color:#5d6a85;letter-spacing:.06em;text-align:center;padding:0 12px}
   @media (max-width:560px){#tip{font-size:11px}}
@@ -45,6 +52,10 @@
       </svg>
       <span class="cd" id="voidCd"></span>
     </button>
+    <div id="deadMenu">
+      <button class="dbtn primary" id="btnStage">从第 1 关重来</button>
+      <button class="dbtn" id="btnAll">从头开始</button>
+    </div>
   </div>
   <div id="tip">右半边屏幕 = 跳跃 · 左半边屏幕 = 滑铲 · 每 15 秒换一个世界</div>
 </div>
@@ -372,6 +383,31 @@ const Sound = {
       s.start(t + 0.95); s.stop(t + 3.4);
     }
   },
+  sfxSkyWarn(){
+    const ac = this.ac; if (!ac || this.muted) return;
+    const t = ac.currentTime;
+    // 上升警报 + 低频轰鸣
+    this.blip(300, t, 0.52, 'sawtooth', 0.11, 940);
+    this.blip(168, t + 0.04, 0.70, 'square', 0.09, 430);
+    this.blip(72,  t + 0.02, 0.85, 'sine',  0.20, 46);
+    this.blip(120, t + 0.30, 0.42, 'square', 0.07, 780);
+  },
+  sfxDrop(){
+    const ac = this.ac; if (!ac || this.muted) return;
+    const t = ac.currentTime;
+    this.blip(820, t, 0.34, 'sawtooth', 0.12, 110);
+    if (this.noise){
+      const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
+      s.buffer = this.noise;
+      f.type = 'bandpass'; f.frequency.setValueAtTime(1600, t);
+      f.frequency.exponentialRampToValueAtTime(420, t + 0.3);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.10, t + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+      s.connect(f); f.connect(g); g.connect(this.master);
+      s.start(t); s.stop(t + 0.36);
+    }
+  },
   sfxGoal(){
     const ac = this.ac; if (!ac || this.muted) return;
     const t = ac.currentTime;
@@ -490,10 +526,11 @@ function newGame(){
 /* ================= 输入 ================= */
 function jump(){
   if (!game) return;
-  if (game.dead || game.won){
+  if (game.won){
     if (game.over > 0.45) { const b = game.best; newGame(); game.best = b; Sound.startMusic(0); }
     return;
   }
+  if (game.dead) return;   // 死亡改成按钮选择：从头 / 从当前关
   if (!game.started){ game.started = true; Sound.startMusic(game.stage); }
   const p = game.player;
   if (p.slide > 0){
@@ -621,6 +658,50 @@ function syncVoidBtn(){
 voidBtn.addEventListener('click', function(e){ e.stopPropagation(); useVoid(); });
 voidBtn.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
 
+/* ---- 死亡菜单：从头 or 从当前关 ---- */
+const deadMenu = document.getElementById('deadMenu');
+const btnStage = document.getElementById('btnStage');
+const btnAll = document.getElementById('btnAll');
+let deadMenuShown = null;
+
+function hideDeadMenu(){
+  if (deadMenu){ deadMenu.classList.remove('show'); }
+  deadMenuShown = false;
+}
+function restartFromStage(){
+  if (!game) return;
+  hideDeadMenu();
+  const st = Math.min(THEMES.length - 1, game.stage);
+  const best = game.best, cleared = game.bossCleared || st > 0;
+  newGame();
+  game.best = best;
+  game.bossCleared = cleared;
+  game.runTime = st * STAGE_SECONDS;
+  game.stage = st;
+  game.started = true;
+  Sound.startMusic(st);
+}
+function restartFromStart(){
+  hideDeadMenu();
+  const best = game ? game.best : 0;
+  newGame();
+  game.best = best;
+  Sound.startMusic(0);
+}
+function syncDeadMenu(){
+  if (!game || !deadMenu) return;
+  const show = !!(game.dead && game.over > 0.35);
+  if (show !== deadMenuShown){ deadMenuShown = show; deadMenu.classList.toggle('show', show); }
+  if (show){
+    const label = '从第 ' + (game.stage + 1) + ' 关重来';
+    if (btnStage.textContent !== label) btnStage.textContent = label;
+  }
+}
+btnStage.addEventListener('click', function(e){ e.stopPropagation(); restartFromStage(); });
+btnAll.addEventListener('click', function(e){ e.stopPropagation(); restartFromStart(); });
+btnStage.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+btnAll.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+
 const muteBtn = document.getElementById('mute');
 function paintMute(){ muteBtn.textContent = Sound.muted ? '✕' : '♪'; muteBtn.classList.toggle('off', Sound.muted); }
 muteBtn.addEventListener('click', function(e){
@@ -676,8 +757,8 @@ function nearSlideObstacle(x, w){
 }
 function clearCoinsAround(x, w){
   const L = x - SLIDE_CLEAR, R = x + w + SLIDE_CLEAR;
-  for (let i = game.coins.length - 1; i >= 0; i--){
-    if (game.coins[i].x > L && game.coins[i].x < R) game.coins.splice(i, 1);
+  for (const c of game.coins){
+    if (c.x > L && c.x < R && !c.fade) c.fade = 0.001;   // 淡出，不要凭空消失
   }
 }
 
@@ -840,6 +921,11 @@ function moveWorld(dt){
   for (let i = g.coins.length - 1; i >= 0; i--){
     const c = g.coins[i];
     c.spin += dt * 4;
+    if (c.fade){
+      c.fade += dt * 5.5;
+      if (c.fade >= 1){ g.coins.splice(i, 1); continue; }
+      continue;                       // 淡出中：不再吸附
+    }
     let ddx = pcx - c.x, ddy = pcy - c.y;
     const dist = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
     // 差一点就能吃到 -> 吸附
@@ -978,9 +1064,8 @@ function startBoss(){
     x: 0, legSpan: 0, bodyH: 0, chargeTimer: 0, chargeDir: -1, chargeSpeed: 0, restX: 0
   };
   g.obs.length = 0;
-  g.coins.length = 0;
   g.bombs.length = 0;
-  g.vignette = 0;
+  g.vignette = 0;   // 卷轴不再清空（会自己飘走）
   g.speed = 480;
   Sound.setTheme(BOSS_TRACK[0]);
   Sound.sfxRoar();
@@ -1020,8 +1105,7 @@ function enterPhase2(){
   b.handOn = false;
   b.roar = 1.8;
   g.obs.length = 0;
-  g.coins.length = 0;
-  g.shake = 1;
+  g.shake = 1;   // 卷轴保留
   Sound.setTheme(BOSS_TRACK[1]);
   Sound.sfxRoar();
 }
@@ -1091,7 +1175,7 @@ function updateBoss(dt){
 
   /* ---- 二阶段：天降石拳 ---- */
   if (b.phase === 2 && b.state !== 'roar' && b.state !== 'dying'){
-    if (!g.skyFist){
+    if (!g.skyFist && b.state === 'idle2'){
       b.skyTimer = (b.skyTimer == null ? 6.2 : b.skyTimer) - dt;
       if (b.skyTimer <= 0){
         g.skyFist = { x: p.x + p.w / 2, y: -90, vy: 0, warn: 0.9, fall: false };
@@ -1105,8 +1189,9 @@ function updateBoss(dt){
       f.x = p.x + p.w / 2;
       if (!f.fall){
         f.warn -= dt;
-        f.y = 64 + Math.sin(game.t * 34) * 2;      // 悬在画面上方抖动，看得见
-        if (f.warn <= 0){ f.fall = true; f.vy = 240; }
+        f.y = 42 + Math.sin(game.t * 34) * 2.5;    // 悬在画面上方抖动，看得见
+        if (!f.warnSfx && f.warn <= 0.45){ f.warnSfx = true; Sound.sfxSkyWarn(); }
+        if (f.warn <= 0){ f.fall = true; f.vy = 240; Sound.sfxDrop(); }
       } else {
         f.vy += 3600 * dt;
         f.y += f.vy * dt;
@@ -1165,7 +1250,8 @@ function updateBoss(dt){
 
   } else if (b.state === 'idle2'){
     if (!g.bombs.length && b.chargeTimer > 1.7 && (b.bombTimer -= dt) <= 0){ spawnBomb(); b.bombTimer = rand(1.3, 2.0); }
-    if ((b.chargeTimer -= dt) <= 0){
+    if (!g.skyFist) b.chargeTimer -= dt;      // 石拳还没落地时不进入冲刺
+    if (!g.skyFist && b.chargeTimer <= 0){
       b.state = 'chargePrep'; b.t = 0;
       b.chargeDir = -1;                 // 在右边 -> 往左突进
       b.chargeSpeed = 900 * SC;
@@ -2396,6 +2482,18 @@ function drawObstacle(o, th){
 
 function drawCoins(){
   for (const c of game.coins){
+    if (c.fade){
+      // 淡出：缩小并变淡
+      const k = 1 - Math.min(1, c.fade);
+      if (k <= 0.02) continue;
+      ctx.save();
+      ctx.globalAlpha = k;
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r * k, 0, 6.2832);
+      ctx.fillStyle = 'rgba(242,227,196,' + (0.85 * k).toFixed(2) + ')';
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
     if (c.att){
       // 吸附中的牵引光带
       const p = game.player;
@@ -2523,7 +2621,7 @@ function drawOverlay(){
     ctx.fillText('坚持到 ' + THEMES[g.stage].tag + ' · ' + THEMES[g.stage].name, W / 2, H / 2 + 50);
     if (g.over > 0.45){
       ctx.fillStyle = 'rgba(232,236,245,' + (0.5 + 0.5 * Math.sin(g.t * 6)).toFixed(3) + ')';
-      ctx.fillText('点击 / 空格 重新开始', W / 2, H / 2 + 76);
+      ctx.fillText('选择下方按钮继续', W / 2, H / 2 + 76);
     }
     ctx.globalAlpha = 1;
     ctx.textAlign = 'left'; ctx.textBaseline = 'top';
@@ -2746,6 +2844,7 @@ function loop(ts){
   update(dt);
   render();
   syncVoidBtn();
+  syncDeadMenu();
   requestAnimationFrame(loop);
 }
 
@@ -2780,6 +2879,7 @@ window.__step = function(dt, n){
   for (let i = 0; i < n; i++){ update(dt); }
   render();
   syncVoidBtn();
+  syncDeadMenu();
   return game;
 };
 window.__themes = THEMES;
